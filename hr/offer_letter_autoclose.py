@@ -21,6 +21,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from core import audit as _audit
+from hr import offer_acceptance
 from hr.models import FsNewApplDtl, FsOfferLetter
 
 log = logging.getLogger("seros.scheduler")
@@ -64,6 +65,7 @@ def run(now=None, days=None, dry_run=False):
         with transaction.atomic():
             FsOfferLetter.objects.filter(pk=letter.pk).update(response_status="C", auto_closed_dt=now, mod_dt=now)
             FsNewApplDtl.objects.filter(pk=applicant.pk).update(fs_new_appl_status="C", mod_dt=now)
+            offer_acceptance.cancel_live_links(letter.pk)  # a closed offer cannot be signed any more
         out["closed"] += 1
         _audit.record_action(None, "update", ENTITY_KEY, letter.pk, f"{applicant} — offer letter {letter.fs_offer_letter_dt}",
                              {"response_status": {"old": letter.response_status or "N", "new": "C"}, "applicant_status": {"old": old_applicant_status, "new": "C"}},

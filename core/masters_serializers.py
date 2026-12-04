@@ -51,6 +51,8 @@ from .models import (
     MstCompetency,
     MstEd,
     MstEdType,
+    MstAreaOfInterest,
+    MstMitc,
     MstContactExposureType,
     MstContinent,
     MstCountry,
@@ -379,6 +381,66 @@ class MstEdTypeSerializer(serializers.ModelSerializer):
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
+
+
+class MstAreaOfInterestSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MstAreaOfInterest
+        fields = "__all__"
+        read_only_fields = ["cr_user_id", "cr_dt", "mod_user_id", "mod_dt"]
+
+    def validate(self, attrs):
+        errors = {}
+        _check_unique_value(self, attrs, errors, "area_of_interest_name", "An area of interest named {value} already exists.")
+        if "area_of_interest_name" in attrs and not attrs["area_of_interest_name"]:
+            errors["area_of_interest_name"] = "Enter the name."
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
+
+class MstMitcSerializer(serializers.ModelSerializer):
+    clause_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MstMitc
+        fields = "__all__"
+        read_only_fields = ["cr_user_id", "cr_dt", "mod_user_id", "mod_dt"]
+
+    def get_clause_count(self, obj):
+        return len([ln for ln in (obj.mitc_points or "").splitlines() if ln.strip()])
+
+    def validate(self, attrs):
+        errors = {}
+        _check_unique_value(self, attrs, errors, "mitc_version", "There is already a version with this name.")
+        if "mitc_version" in attrs and not (attrs["mitc_version"] or "").strip():
+            errors["mitc_version"] = "Enter the version name."
+        if "mitc_points" in attrs:
+            lines = [ln.strip() for ln in (attrs["mitc_points"] or "").splitlines() if ln.strip()]
+            if not lines:
+                errors["mitc_points"] = "Write at least one clause, one per line."
+            elif any(len(ln) > 1200 for ln in lines):
+                errors["mitc_points"] = "A clause is too long (1,200 characters at most)."
+            else:
+                attrs["mitc_points"] = "\n".join(lines)
+        if attrs.get("mitc_active") == "N" and self.instance is not None and self.instance.mitc_active == "Y":
+            errors["mitc_active"] = "One version must stay active. Make another version active instead."
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
+    def _one_active(self, row):
+        if row.mitc_active == "Y":
+            MstMitc.objects.exclude(pk=row.pk).filter(mitc_active="Y").update(mitc_active="N")
+        return row
+
+    def create(self, validated_data):
+        if not MstMitc.objects.filter(mitc_active="Y").exists():
+            validated_data["mitc_active"] = "Y"
+        return self._one_active(super().create(validated_data))
+
+    def update(self, instance, validated_data):
+        return self._one_active(super().update(instance, validated_data))
 
 
 class MstEdSerializer(serializers.ModelSerializer):
@@ -1597,6 +1659,14 @@ class MstCertSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = ["cr_user_id", "cr_dt", "mod_user_id", "mod_dt"]
 
+    def validate(self, attrs):
+        # Only Oilfield Services certificates are kept in this master (decided 4 Dec 2026): a new one is extended to it by default, and it can't be unticked.
+        if self.instance is None and not attrs.get("business_system_id_6"):
+            attrs["business_system_id_6"] = "Y"
+        if attrs.get("business_system_id_6", "Y") != "Y":
+            raise serializers.ValidationError({"business_system_id_6": "Certificates here must be extended to Oilfield Services."})
+        return attrs
+
 
 class MstQualificationSerializer(serializers.ModelSerializer):
     class Meta:
@@ -2165,6 +2235,8 @@ class FsCatgToRankMappingSerializer(serializers.ModelSerializer):
         return attrs
 
 
+SKILL_CATEGORIES = ("H_S", "S", "S_S", "U_S")  # highly skilled, skilled, semi skilled, unskilled
+
 FS_FLAGS = (
     "fs_emp_temporary", "fs_emp_active", "pp_ecnr", "key_personnel",
     "vfd_rig_exp", "scr_rig_exp", "hpht_exp", "erd_exp", "nov_exp", "canrig_exp",
@@ -2217,6 +2289,15 @@ class MstFsEmployeeSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         _check_flags(attrs, FS_FLAGS)
+        if attrs.get("skill_category") not in (None, "") and attrs["skill_category"] not in SKILL_CATEGORIES:
+            raise serializers.ValidationError({"skill_category": "Choose Highly Skilled, Skilled, Semi Skilled or Unskilled."})
+        staff_id = attrs.get("fs_emp_staff_id")
+        if staff_id is not None:  # legacy trigger Trg_MFSEMP_UPD_STAFF_ID: no two employees share a staff ID
+            taken = MstFsEmployee.objects.filter(fs_emp_staff_id=staff_id)
+            if self.instance is not None:
+                taken = taken.exclude(pk=self.instance.pk)
+            if taken.exists():
+                raise serializers.ValidationError({"fs_emp_staff_id": "Staff Id already exists."})
         return attrs
 
     def to_representation(self, instance):

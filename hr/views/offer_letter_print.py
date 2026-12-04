@@ -15,13 +15,12 @@ from rest_framework.response import Response
 from core import audit as _audit
 from core.permissions import HasMenuPermission
 from core.training_group import allowed_category_ids
-from hr import offer_letter_mail, offer_letter_pdf
+from hr import offer_acceptance, offer_letter_mail, offer_letter_pdf
 from hr.models import FsOfferLetter
 from hr.views import HrMasterViewSet
 from hr.views.offer_letters import OfferLetterSerializer
 
 ENTITY_KEY = "hr.fs_offer_letter_print"
-MAIL_STATUS = {"S": "Sent", "R": "Resent"}  # a letter that was never sent says "Not sent"
 
 
 class OfferLetterPrintSerializer(OfferLetterSerializer):
@@ -55,14 +54,14 @@ class OfferLetterPrintSerializer(OfferLetterSerializer):
         return offer_letter_mail.mail_problems(obj)
 
     def get_mail_status(self, obj):
-        return MAIL_STATUS.get(obj.offer_letter_status, "Not sent")
+        return offer_acceptance.status_of(offer_acceptance.latest(obj))[1]
 
 
 class OfferLetterPrintViewSet(HrMasterViewSet):
     queryset = FsOfferLetter.objects.filter(cr_status="F", l1_approval_status="A").select_related(
         "fs_new_appl", "fs_new_appl__appl_fs_category", "fs_new_appl__appl_emp_type", "rank", "rig_site_mapping", "rig_site_mapping__rig", "company", "authority_user",
         "travel_eligibility", "travel_eligibility__rank",
-    ).prefetch_related("components__component")
+    ).prefetch_related("components__component", "acceptances")
     serializer_class = OfferLetterPrintSerializer
     entity_key = ENTITY_KEY
     name_field = "fs_offer_letter_dt"
@@ -70,7 +69,7 @@ class OfferLetterPrintViewSet(HrMasterViewSet):
     lookup = False
     http_method_names = ["get", "head", "options", "post"]  # no create / edit / delete here; the only POST is the Send mail button
     search_fields = ["fs_new_appl__fs_emp_fname", "fs_new_appl__fs_emp_lname", "rig_site_mapping__rig__rig_name", "rank__rank_name"]
-    action_perm_overrides = {"pdf": "view", "send_mail": "view", "send_mail_bulk": "view", "meta": "view"}
+    action_perm_overrides = {"pdf": "view", "send_mail": "view", "send_mail_bulk": "view", "meta": "view", "cancel_link": "view", "acceptance_file": "view"}
 
     _ORDERINGS = {
         "recent": ("-fs_offer_letter_dt", "-fs_new_appl_id"),
@@ -138,24 +137,23 @@ class OfferLetterPrintViewSet(HrMasterViewSet):
             return False, " ".join(problems)
         try:
             pdf = offer_letter_pdf.render_offer_letter_pdf(letter, with_letterhead=True)
-            offer_letter_mail.send_offer_letter(letter, pdf, request)
-        except offer_letter_mail.MailNotConfigured as exc:
+            row = offer_letter_mail.send_offer_letter(letter, pdf, request, self._current_user_id(request))
+        except (offer_letter_mail.MailNotConfigured, offer_letter_mail.MailFailed, offer_letter_pdf.LetterNotReady) as exc:
             return False, str(exc)
-        except offer_letter_pdf.LetterNotReady as exc:
-            return False, str(exc)
-        _audit.record_action(request, "update", self.entity_key, letter.pk, self.label_for(letter), {"offer_letter_mailed": {"old": None, "new": True}})
+        _audit.record_action(request, "update", self.entity_key, letter.pk, self.label_for(letter),
+                             {"offer_letter_mailed": {"old": None, "new": f"signing link {row.pk} sent to {row.email_id}, valid until {row.expires_dt:%d %b %Y}"}})
         return True, "Sent"
 
     @action(detail=True, methods=["post"], url_path="send-mail")
     def send_mail(self, request, pk=None):
-        """Mails the letter to the applicant. Not configured yet: answers that, after checking the letter."""
+        """Mails the letter and its signing link to the applicant (again, if it was sent before: the new link replaces the old one)."""
         ok, message = self._send_one(request, self.get_object())
         return Response({"error": message} if not ok else {"sent": True}, status=200 if ok else (501 if message == offer_letter_mail.NOT_CONFIGURED else 400))
 
     @action(detail=False, methods=["post"], url_path="send-mail-bulk")
     def send_mail_bulk(self, request):
-        """Mails several letters at once: body {"ids": [applicant ids]}. Each applicant gets his own mail with his own letter. Every letter is checked first and each gets its own
-        result, so one bad letter never stops the rest. Mail is not configured yet: the answer says so and still lists which letters would go and which cannot, and why."""
+        """Mails several letters at once: body {"ids": [applicant ids]}. Each applicant gets his own mail with his own letter and link. Every letter is checked first and each
+        gets its own result, so one bad letter never stops the rest."""
         ids = request.data.get("ids")
         if not isinstance(ids, list) or not ids or not all(isinstance(i, int) for i in ids):
             return Response({"error": "Select at least one offer letter."}, status=400)
@@ -180,3 +178,32 @@ class OfferLetterPrintViewSet(HrMasterViewSet):
             body["error"] = offer_letter_mail.NOT_CONFIGURED
             return Response(body, status=501)
         return Response(body)
+
+    @action(detail=True, methods=["post"], url_path="cancel-link")
+    def cancel_link(self, request, pk=None):
+        """Ends the signing link that is still waiting (the applicant can no longer use it). A new one can be sent afterwards."""
+        letter = self.get_object()
+        if not offer_acceptance.cancel_live_links(letter.pk):
+            return Response({"error": "There is no signing link waiting for this letter."}, status=400)
+        _audit.record_action(request, "update", self.entity_key, letter.pk, self.label_for(letter), {"offer_letter_signing_link": {"old": "waiting", "new": "cancelled"}})
+        letter = self.get_queryset().get(pk=letter.pk)
+        return Response(self.get_serializer(letter).data)
+
+    @action(detail=True, methods=["get"], url_path="acceptance-file")
+    def acceptance_file(self, request, pk=None):
+        """A file of the newest acceptance: ?kind=signed_letter (the letter with the applicant's signature on it), certificate (the PDF kept when the applicant signed), letter (the copy of the letter he was shown) or scan (the paper
+        copy HR attached to a manual acceptance)."""
+        letter = self.get_object()
+        row = offer_acceptance.latest(letter)
+        kind = request.query_params.get("kind")
+        path = {"certificate": getattr(row, "signed_pdf_path", ""), "letter": getattr(row, "pdf_path", ""), "signed_letter": getattr(row, "signed_letter_path", ""), "scan": getattr(row, "manual_scan_path", "")}.get(kind, "")
+        data = offer_acceptance.read_file(path)
+        if data is None:
+            return Response({"error": "That file isn't available."}, status=404)
+        import mimetypes
+
+        mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
+        _audit.record_action(request, "export", self.entity_key, letter.pk, self.label_for(letter), {"offer_letter_acceptance_file": {"old": None, "new": kind}})
+        response = HttpResponse(data, content_type=mime)
+        response["Content-Disposition"] = f'inline; filename="{kind}{path[path.rfind("."):]}"'
+        return response

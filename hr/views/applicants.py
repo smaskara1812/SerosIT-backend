@@ -196,7 +196,7 @@ class FsApplicantViewSet(HrMasterViewSet):
     lookup = False
     search_fields = ["fs_emp_fname", "fs_emp_mname", "fs_emp_lname", "fs_emp_mobile_no", "fs_emp_email_pers"]
     action_perm_overrides = {
-        "photo": ("add", "edit"), "cv": ("add", "edit"), "ntbr_check": ("add", "edit"), "rehire_search": "add", "rehire": "add", "categories": ("view", "add", "edit"),
+        "photo": ("add", "edit"), "cv": ("add", "edit"), "ntbr_check": ("add", "edit"), "rehire_search": "add", "rehire": "add", "categories": ("view", "add", "edit"), "journey": "view",
     }
 
     _ORDERINGS = {
@@ -241,6 +241,13 @@ class FsApplicantViewSet(HrMasterViewSet):
         allowed = allowed_category_ids(request)
         qs = MstFsCategory.objects.order_by("fs_category_name")
         return qs if allowed is None else qs.filter(pk__in=allowed)
+
+    @action(detail=True, methods=["get"], url_path="journey")
+    def journey(self, request, pk=None):
+        """Where this applicant is on the way to becoming an employee, and the one thing to do next (shown at the top of the four joiner pages)."""
+        from hr.journey import journey_for
+
+        return Response(journey_for(self.get_object()))
 
     @action(detail=False, methods=["get"], url_path="categories")
     def categories(self, request):

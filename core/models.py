@@ -655,6 +655,46 @@ class MstEdType(models.Model):
         return self.ed_type_name
 
 
+class MstMitc(models.Model):
+    """Most Important Terms and Conditions an applicant accepts with the offer letter (new, no legacy table). One row per version of the wording; mitc_points holds
+    one clause per line. Exactly one row is active: the one a new signing link takes a copy of. Every acceptance keeps its own copy (version and exact text), so
+    changing or deleting a row here never changes what an applicant already accepted."""
+
+    mitc_id = models.AutoField(primary_key=True)
+    mitc_version = models.CharField(max_length=30)
+    mitc_points = models.TextField()
+    mitc_active = models.CharField(max_length=1, null=True, blank=True, default="N")
+    cr_user_id = models.IntegerField(null=True, blank=True)
+    cr_dt = models.DateTimeField(null=True, blank=True)
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "mst_mitc"
+
+    def __str__(self):
+        return self.mitc_version
+
+
+class MstAreaOfInterest(models.Model):
+    """The areas of interest an applicant or employee can pick (new table; the legacy form had the ten names fixed in the page). The applicant and the employee keep the
+    NAME (varchar 15, as in the legacy column), so the two columns need no change and the 2,900 rows already holding a name stay valid."""
+
+    area_of_interest_id = models.AutoField(primary_key=True)
+    area_of_interest_name = models.CharField(max_length=15)
+    area_of_interest_active = models.CharField(max_length=1, null=True, blank=True, default="Y")
+    cr_user_id = models.IntegerField(null=True, blank=True)
+    cr_dt = models.DateTimeField(null=True, blank=True)
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "mst_area_of_interest"
+
+    def __str__(self):
+        return self.area_of_interest_name
+
+
 class MstEd(models.Model):
     """Earnings and Deductions: the pay components (legacy eos.Mst_ED, 35 rows: Basic, HRA, PF, Washing Allowance ...). The Offer Letter keeps one row per
     component (hr.FsOfferLetterComponent) instead of one column each, so adding a component here needs no table change. The ids are the legacy ED_Id values.
@@ -4545,6 +4585,8 @@ class MstFsEmployee(models.Model):
     pan_no = models.CharField(max_length=10, null=True, blank=True)
     aadhaar_no = models.CharField(max_length=12, null=True, blank=True)
     area_of_interest = models.CharField(max_length=15, null=True, blank=True)
+    # H_S highly skilled, S skilled, S_S semi skilled, U_S unskilled (legacy Skill_Category; entered when the employee is made)
+    skill_category = models.CharField(max_length=5, null=True, blank=True)
     fs_emp_photo_path = models.CharField(max_length=65, null=True, blank=True)
     pp_no = models.CharField(max_length=15, null=True, blank=True)
     pp_dt = models.DateField(null=True, blank=True)
@@ -5198,3 +5240,39 @@ class SeroSetting(models.Model):
 
     class Meta:
         db_table = "sero_setting"
+
+
+class MstCrewGrp(models.Model):
+    """Crew group of a rig: the name (A, B ...) and the hitch length (legacy Mst_Crew_Grp, 130 rows). An employee belongs to one group at a time (hr.CrewGrpDtl)."""
+
+    crew_grp_id = models.AutoField(primary_key=True)
+    crew_grp_name = models.CharField(max_length=3)
+    rig = models.ForeignKey(MstRig, db_column="rig_id", on_delete=models.PROTECT, related_name="crew_groups")
+    hitch = models.PositiveSmallIntegerField()
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "mst_crew_grp"
+
+    def __str__(self):
+        return f"{self.crew_grp_name} ({self.rig})"
+
+
+class MstRelation(models.Model):
+    """Relation of a family member or next of kin: Father, Spouse ... (legacy Mst_Relation_Dtl, 11 rows)."""
+
+    relation_id = models.AutoField(primary_key=True)
+    relation = models.CharField(max_length=30)
+    cr_user_id = models.IntegerField(null=True, blank=True)
+    cr_dt = models.DateTimeField(null=True, blank=True)
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "mst_relation"
+
+    def __str__(self):
+        return self.relation

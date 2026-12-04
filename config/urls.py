@@ -9,6 +9,8 @@ urlpatterns = [
     path("api/hr/", include("hr.urls")),
     # The public candidate form (no sign-in, own throttles, whitelisted writes): hr/public_views.py.
     path("api/public/onboarding/", include("hr.public_urls")),
+    # The public offer letter page (e-mailed link, code, read, sign, accept): hr/public_offer_views.py.
+    path("api/public/offer/", include("hr.public_offer_urls")),
     path("api/", include("core.urls")),
 ]
 

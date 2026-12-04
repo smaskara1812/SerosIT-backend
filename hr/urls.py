@@ -3,7 +3,7 @@
 
 from rest_framework.routers import DefaultRouter
 
-from hr.views import applicants, candidates, evaluations, invites, offer_letter_print, offer_letters
+from hr.views import applicants, candidates, certificates, employee_records, employees, evaluations, invites, offer_letter_print, offer_letters, prv_rig_exp, relations
 
 router = DefaultRouter()
 router.register("candidate-interviews", candidates.CandidateInterviewViewSet, basename="hr-candidate-interview")
@@ -11,6 +11,12 @@ router.register("candidate-invites", invites.CandidateInviteViewSet, basename="h
 router.register("candidate-evaluations", evaluations.CandidateEvaluationViewSet, basename="hr-candidate-evaluation")
 router.register("fs-applicants", applicants.FsApplicantViewSet, basename="hr-fs-applicant")
 router.register("fs-offer-letters", offer_letters.OfferLetterViewSet, basename="hr-fs-offer-letter")
+router.register("fs-employees", employees.EmployeeViewSet, basename="hr-fs-employees")
+router.register("fs-employee-records", employee_records.EmployeeRecordViewSet, basename="hr-fs-employee-record")
+router.register("fs-employee-status", employee_records.EmployeeStatusViewSet, basename="hr-fs-employee-status")
+router.register("fs-certificates", certificates.FsCertificatesViewSet, basename="hr-fs-certificate")
+router.register("fs-prv-rig-exp", prv_rig_exp.FsPrvRigExViewSet, basename="hr-fs-prv-rig-exp")
+router.register("fs-relations", relations.FsRelationDtlViewSet, basename="hr-fs-relation")
 router.register("fs-offer-letter-print", offer_letter_print.OfferLetterPrintViewSet, basename="hr-fs-offer-letter-print")
 router.register("candidate-trainings", candidates.CandidateTrainingViewSet, basename="hr-candidate-training")
 router.register("candidate-experiences", candidates.CandidateExperienceViewSet, basename="hr-candidate-experience")

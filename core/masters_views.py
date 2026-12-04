@@ -25,6 +25,8 @@ from .models import (
     MstCompetency,
     MstEd,
     MstEdType,
+    MstAreaOfInterest,
+    MstMitc,
     MstContinent,
     MstCountry,
     MstCountryState,
@@ -160,6 +162,8 @@ from .masters_serializers import (
     MstCompetencySerializer,
     MstEdSerializer,
     MstEdTypeSerializer,
+    MstAreaOfInterestSerializer,
+    MstMitcSerializer,
     MstContinentSerializer,
     MstCountrySerializer,
     MstCountryStateSerializer,
@@ -844,6 +848,7 @@ class MstCertInstituteViewSet(BaseMasterViewSet):
     serializer_class = MstCertInstituteSerializer
     entity_key = "masters.cert_institutes"
     name_field = "cert_institute_name"
+    filterable_fields = ["location"]
     search_fields = ["cert_institute_name", "cert_institute_shortname"]
 
 
@@ -1199,6 +1204,39 @@ class MstEdTypeViewSet(BaseMasterViewSet):
     name_field = "ed_type_name"
     search_fields = ["ed_type_name", "ed_type_abrv"]
     reference_checks = [("eds", "Earnings and Deductions")]
+
+
+class MstAreaOfInterestViewSet(BaseMasterViewSet):
+    """The areas of interest offered on the Applicant and FS Employee forms. Those records keep the name, so renaming a row here does not change a record that
+    already holds the old name."""
+
+    queryset = MstAreaOfInterest.objects.all()
+    serializer_class = MstAreaOfInterestSerializer
+    entity_key = "masters.areas_of_interest"
+    name_field = "area_of_interest_name"
+    active_field = "area_of_interest_active"
+    search_fields = ["area_of_interest_name"]
+    lookup_fields = ("area_of_interest_id", "area_of_interest_name")
+
+    def get_queryset(self):
+        return self._apply_active_filter(self.queryset).order_by("area_of_interest_name")
+
+
+class MstMitcViewSet(BaseMasterViewSet):
+    """The wording of the Most Important Terms and Conditions (new). The active version is copied into every new offer-letter signing link."""
+
+    queryset = MstMitc.objects.all()
+    serializer_class = MstMitcSerializer
+    entity_key = "masters.mitc"
+    name_field = "mitc_version"
+    active_field = "mitc_active"
+    search_fields = ["mitc_version"]
+    lookup = False
+
+    def destroy(self, request, *args, **kwargs):
+        if self.get_object().mitc_active == "Y":
+            return Response({"error": "This is the active version. Make another version active first, then delete this one."}, status=400)
+        return super().destroy(request, *args, **kwargs)
 
 
 class MstEdViewSet(BaseMasterViewSet):
@@ -1841,6 +1879,17 @@ class MstFsEmployeeViewSet(BaseMasterViewSet):
 
     def label_for(self, instance):
         return str(instance)
+
+    def perform_update(self, serializer):
+        """Changing the joining date also moves everything dated from the old one (legacy trigger Trg_MFSEMP_UPD_DOJ), in the same transaction."""
+        from django.db import transaction
+
+        from hr.employee_dates import on_doj_changed
+
+        old_doj = serializer.instance.fs_emp_doj
+        with transaction.atomic():
+            super().perform_update(serializer)
+            on_doj_changed(serializer.instance, old_doj, serializer.instance.fs_emp_doj, self._current_user_id(self.request))
 
     @action(detail=True, methods=["post", "delete"], url_path="photo")
     def upload_photo(self, request, pk=None):

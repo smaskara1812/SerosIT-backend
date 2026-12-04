@@ -23,12 +23,14 @@ import filecmp
 import os
 import re
 import shutil
+import tempfile
+import zipfile
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from hr.models import CandidateInterviewHdr, FsNewApplDtl
+from hr.models import CandidateInterviewHdr, FsCertificates, FsNewApplDtl
 
 from core.media_uploads import IMAGE_EXTENSIONS, check_existing_file, detect_extension, next_sequence
 from core.models import (
@@ -99,6 +101,7 @@ class Command(BaseCommand):
         for t in TARGETS:
             lines += self._run_target(t, source, apply)
         lines += self._run_applicant_cvs(source, apply)
+        lines += self._run_fs_certificates(source, apply)
         lines += self._run_interviewers(source, apply)
         lines += self._run_signatures(source, apply)
         os.makedirs(os.path.dirname(report), exist_ok=True)
@@ -194,6 +197,64 @@ class Command(BaseCommand):
                 for pk, new in updates:
                     FsNewApplDtl.objects.filter(pk=pk).update(cv_path=new)
         self._summary("Applicant CVs", counts, len(updates), apply)
+        return out
+
+    def _run_fs_certificates(self, source, apply):
+        """FS certificate files: Images/Fs_Certificates/<certificate id>.zip (the legacy page zipped every upload; a few are stored plain). The one file inside
+        is taken out (never extracted by its stored name, so a crafted path can do nothing), checked with the upload guard and filed as
+        fs_certificates/<id>.<ext>. A legacy path that began with "N" means the file was not current: such a row is marked out of date. A row with no
+        file, a zip with more or fewer than one file, or a type the page does not accept keeps its old text and is listed in the report."""
+        from hr.views.certificates import FILE_EXTENSIONS
+
+        folder = os.path.join(source, "Fs_Certificates")
+        index = {}
+        for name in (os.listdir(folder) if os.path.isdir(folder) else []):
+            stem, ext = os.path.splitext(name)
+            if stem.isdigit():
+                index.setdefault(int(stem), name)
+        out, counts, updates = [], {}, []
+        for row in FsCertificates.objects.order_by("fs_certificate_id"):
+            old = row.fs_cert_path or ""
+            if old.startswith("fs_certificates/"):
+                continue
+            real = index.get(row.fs_certificate_id)
+            new, result = "", "file missing, old text kept"
+            if real:
+                src = os.path.join(folder, real)
+                with tempfile.TemporaryDirectory() as tmp:
+                    ext = os.path.splitext(real)[1].lower()
+                    work, why = src, None
+                    if ext == ".zip":
+                        try:
+                            with zipfile.ZipFile(src) as z:
+                                members = [m for m in z.infolist() if not m.is_dir()]
+                                if len(members) != 1:
+                                    why = f"rejected: zip holds {len(members)} files"
+                                elif members[0].file_size > 20 * 1024 * 1024:
+                                    why = "rejected: file too large"
+                                else:
+                                    ext = os.path.splitext(members[0].filename)[1].lower()
+                                    work = os.path.join(tmp, f"cert{ext}")
+                                    with z.open(members[0]) as zin, open(work, "wb") as zout:
+                                        shutil.copyfileobj(zin, zout)
+                        except zipfile.BadZipFile:
+                            why = "rejected: not a readable zip"
+                    if why is None and ext not in FILE_EXTENSIONS:
+                        why = f"rejected: {ext or 'no extension'} is not accepted"
+                    if why:
+                        result = why
+                    else:
+                        ok, result, dest = self._place(work, "fs_certificates", f"{row.fs_certificate_id}{ext}", FILE_EXTENSIONS, apply)
+                        if ok:
+                            new = f"fs_certificates/{dest}"
+                            updates.append((row.fs_certificate_id, new, "Y" if old.startswith("N") else "N"))
+            counts[result.split(":")[0]] = counts.get(result.split(":")[0], 0) + 1
+            out.append(("FS certificates", row.fs_certificate_id, old, new, result))
+        if apply and updates:
+            with transaction.atomic():
+                for pk, new, stale in updates:
+                    FsCertificates.objects.filter(pk=pk).update(fs_cert_path=new, fs_cert_file_stale=stale)
+        self._summary("FS certificates", counts, len(updates), apply)
         return out
 
     def _run_signatures(self, source, apply):

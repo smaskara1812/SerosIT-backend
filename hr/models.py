@@ -326,3 +326,421 @@ class CtrlNtbrFs(models.Model):
 
     class Meta:
         db_table = "hr_ctrl_ntbr_fs"
+
+
+class FsOfferLetterAcceptance(models.Model):
+    """How an applicant accepted (or declined) his offer letter. One row per attempt, newest last. New in this system (legacy only had the Response_Status flag).
+
+    method E: HR mailed a signing link. The applicant opens it, confirms an e-mailed code, reads the letter, signs on screen and accepts. The row keeps the
+    link (only its SHA-256 is stored), the code state, a copy of the letter he was shown (pdf_path, pdf_sha256), the terms he accepted (mitc_version + mitc_text),
+    his signature, typed name, device and address, and a certificate PDF (signed_pdf_path). state: S link sent and live, A accepted, D declined, X cancelled
+    (replaced by a newer link, the letter was revised or answered by HR, or HR cancelled it).
+    method M: HR recorded the acceptance by hand for an applicant who cannot sign on screen (about 5 in 100); manual_reason says why, manual_note and an optional
+    scan (manual_scan_path) are the evidence. state is A.
+    Acceptance sets the letter's response to Accepted and the applicant to A, exactly as HR choosing Accepted on the Offer Letter page does (hr/offer_acceptance.py)."""
+
+    id = models.AutoField(primary_key=True)
+    offer_letter = models.ForeignKey(FsOfferLetter, db_column="fs_new_appl_id", on_delete=models.CASCADE, related_name="acceptances")
+    method = models.CharField(max_length=1)
+    state = models.CharField(max_length=1)
+    token_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    email_id = models.CharField(max_length=60, blank=True, default="")
+    expires_dt = models.DateTimeField(null=True, blank=True)
+    opened_dt = models.DateTimeField(null=True, blank=True)
+    verified_dt = models.DateTimeField(null=True, blank=True)
+    last_mail_dt = models.DateTimeField(null=True, blank=True)
+    otp_hash = models.CharField(max_length=64, blank=True, default="")
+    otp_expires_dt = models.DateTimeField(null=True, blank=True)
+    otp_sent_count = models.IntegerField(default=0)
+    otp_window_start = models.DateTimeField(null=True, blank=True)
+    otp_attempts = models.IntegerField(default=0)
+    locked = models.BooleanField(default=False)
+    session_nonce = models.CharField(max_length=16, blank=True, default="")
+    mitc_version = models.CharField(max_length=30, blank=True, default="")
+    mitc_text = models.TextField(blank=True, default="")
+    pdf_path = models.CharField(max_length=120, blank=True, default="")
+    pdf_sha256 = models.CharField(max_length=64, blank=True, default="")
+    response_dt = models.DateTimeField(null=True, blank=True)
+    typed_name = models.CharField(max_length=100, blank=True, default="")
+    signature_path = models.CharField(max_length=120, blank=True, default="")
+    signed_pdf_path = models.CharField(max_length=120, blank=True, default="")
+    signed_letter_path = models.CharField(max_length=120, blank=True, default="")  # the mailed letter with the applicant's signature and date stamped on its signature line
+    ip_address = models.CharField(max_length=45, blank=True, default="")
+    user_agent = models.CharField(max_length=255, blank=True, default="")
+    decline_reason = models.CharField(max_length=500, blank=True, default="")
+    manual_reason = models.CharField(max_length=20, blank=True, default="")
+    manual_note = models.CharField(max_length=500, blank=True, default="")
+    manual_scan_path = models.CharField(max_length=120, blank=True, default="")
+    cr_user_id = models.IntegerField(null=True, blank=True)
+    cr_dt = models.DateTimeField()
+
+    class Meta:
+        db_table = "hr_fs_offer_letter_acceptance"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(method__in=["E", "M"]), name="hr_offer_acc_method"),
+            models.CheckConstraint(condition=models.Q(state__in=["S", "A", "D", "X"]), name="hr_offer_acc_state"),
+        ]
+
+
+# ── Employee module (legacy eos tables, copied as they are; the legacy primary keys are kept) ─────────────────────────────────────────────
+
+
+class ManpowerApproval(models.Model):
+    """Manpower approval: the client's approval of a person for a rig and rank (legacy Manpower_Approval)."""
+
+    manpower_approval_id = models.AutoField(primary_key=True)
+    prj_contract = models.ForeignKey("core.ProjectContract", db_column="prj_contract_id", on_delete=models.PROTECT, related_name="+")
+    rig = models.ForeignKey("core.MstRig", db_column="rig_id", on_delete=models.PROTECT, related_name="+")
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    rank = models.ForeignKey("core.MstRank", db_column="rank_id", on_delete=models.PROTECT, related_name="+")
+    doc_submitted = models.CharField(max_length=1, null=True, blank=True)
+    doc_submitted_dt = models.DateField(null=True, blank=True)
+    client_approval_dt = models.DateField(null=True, blank=True)
+    remarks = models.CharField(max_length=75, null=True, blank=True)
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_manpower_approval"
+
+
+
+class FsBasicDtl(models.Model):
+    """Basic pay history of an employee, one row per period (legacy Fs_Basic_Dtl)."""
+
+    fs_basic_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    rank = models.ForeignKey("core.MstRank", db_column="rank_id", on_delete=models.PROTECT, related_name="+")
+    rank_to_grade_id = models.IntegerField(null=True, blank=True)
+    fs_category = models.ForeignKey("core.MstFsCategory", db_column="fs_category_id", on_delete=models.PROTECT, related_name="+")
+    emp_type = models.ForeignKey("core.MstEmpType", db_column="emp_type_id", on_delete=models.PROTECT, related_name="+")
+    basic_from = models.DateField()
+    basic_amt = models.IntegerField()
+    currency = models.ForeignKey("core.MstCurrency", db_column="currency_id", on_delete=models.PROTECT, related_name="+")
+    basic_to = models.DateField(null=True, blank=True)
+    upgrade_dt = models.DateField(null=True, blank=True)
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_fs_basic_dtl"
+
+
+
+class MstFsEmpEdValue(models.Model):
+    """Earnings and deductions of an employee, one row per component and period (legacy Mst_Fs_Emp_ED_Value)."""
+
+    fs_emp_ed_value_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    ed = models.ForeignKey("core.MstEd", db_column="ed_id", on_delete=models.PROTECT, related_name="+")
+    serv_type = models.ForeignKey("core.MstServType", db_column="serv_type_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    serv_subtype = models.ForeignKey("core.MstServSubtype", db_column="serv_subtype_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    trn_type = models.CharField(max_length=1)
+    percent_of_basic = models.DecimalField(max_digits=5, decimal_places=2)
+    ed_amt = models.IntegerField()
+    payment_frequency = models.CharField(max_length=1)
+    trn_thru = models.CharField(max_length=1)
+    fs_emp_ed_value_order = models.IntegerField()
+    fs_emp_ed_value_from = models.DateField()
+    fs_emp_ed_value_to = models.DateField(null=True, blank=True)
+    upgrade_dt = models.DateField()
+    include_in_ctc = models.CharField(max_length=1, null=True, blank=True)
+    display_amt_text_msg = models.CharField(max_length=1, null=True, blank=True)
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_mst_fs_emp_ed_value"
+
+
+
+class CrewGrpRotation(models.Model):
+    """Crew group on/off dates: which group relieves which (legacy Crew_Grp_Rotation)."""
+
+    crew_grp_rotation_id = models.AutoField(primary_key=True)
+    crew_grp = models.ForeignKey("core.MstCrewGrp", db_column="crew_grp_id", on_delete=models.PROTECT, related_name="+")
+    relieving_crew_grp = models.ForeignKey("core.MstCrewGrp", db_column="relieving_crew_grp_id", on_delete=models.PROTECT, related_name="+")
+    crew_grp_on_dt = models.DateField()
+    crew_grp_off_dt = models.DateField()
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_crew_grp_rotation"
+
+
+
+class CrewGrpDtl(models.Model):
+    """The crew group an employee belongs to, per period (legacy Crew_Grp_Dtl)."""
+
+    crew_grp_dtl_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    rig = models.ForeignKey("core.MstRig", db_column="rig_id", on_delete=models.PROTECT, related_name="+")
+    crew_grp = models.ForeignKey("core.MstCrewGrp", db_column="crew_grp_id", on_delete=models.PROTECT, related_name="+")
+    crew_grp_from = models.DateField()
+    crew_grp_to = models.DateField(null=True, blank=True)
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_crew_grp_dtl"
+
+
+
+class FsEmpToCcMapping(models.Model):
+    """The cost centre an employee is charged to, per period (legacy Fs_Emp_To_CC_Mapping)."""
+
+    fs_emp_to_cc_map_id = models.AutoField(primary_key=True)
+    cost_centre = models.ForeignKey("core.MstCostCentre", db_column="cost_centre_id", on_delete=models.PROTECT, related_name="+")
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    mapping_from = models.DateField()
+    mapping_to = models.DateField(null=True, blank=True)
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_fs_emp_to_cc_mapping"
+
+
+
+class ServiceDetails(models.Model):
+    """Service history of an employee: rank, service type and rig per period (legacy Service_Details)."""
+
+    serv_dtl_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    serv_subtype_from = models.DateField()
+    rank = models.ForeignKey("core.MstRank", db_column="rank_id", on_delete=models.PROTECT, related_name="+")
+    serv_type = models.ForeignKey("core.MstServType", db_column="serv_type_id", on_delete=models.PROTECT, related_name="+")
+    serv_subtype = models.ForeignKey("core.MstServSubtype", db_column="serv_subtype_id", on_delete=models.PROTECT, related_name="+")
+    rig = models.ForeignKey("core.MstRig", db_column="rig_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    emp_type = models.ForeignKey("core.MstEmpType", db_column="emp_type_id", on_delete=models.PROTECT, related_name="+")
+    fs_category = models.ForeignKey("core.MstFsCategory", db_column="fs_category_id", on_delete=models.PROTECT, related_name="+")
+    serv_subtype_to = models.DateField(null=True, blank=True)
+    no_of_days = models.IntegerField(null=True, blank=True)
+    appx_end_dt = models.DateField(null=True, blank=True)
+    serv_dtl_remarks = models.CharField(max_length=350, null=True, blank=True)
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_service_details"
+
+
+
+class FsPpCdcScan(models.Model):
+    """Paths of the passport and CDC scans of an employee (legacy Fs_PP_CDC_Scan)."""
+
+    fs_emp = models.OneToOneField("core.MstFsEmployee", db_column="fs_emp_id", primary_key=True, on_delete=models.CASCADE, related_name="+")
+    fs_pp_scan_path = models.CharField(max_length=50)
+    fs_cdc_scan_path = models.CharField(max_length=50)
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_fs_pp_cdc_scan"
+
+
+
+class FsOfficialInfo(models.Model):
+    """Bank and statutory details of an employee (legacy Fs_Official_Info). SENSITIVE: bank accounts and PAN."""
+
+    fs_emp = models.OneToOneField("core.MstFsEmployee", db_column="fs_emp_id", primary_key=True, on_delete=models.CASCADE, related_name="+")
+    pan = models.CharField(max_length=10, null=True, blank=True)
+    vpf_rate = models.DecimalField(max_digits=5, decimal_places=2)
+    bank_id_1 = models.IntegerField(null=True, blank=True)
+    bank_name_1 = models.CharField(max_length=60, null=True, blank=True)
+    bank_br_id_1 = models.IntegerField(null=True, blank=True)
+    bank_br_name_1 = models.CharField(max_length=100, null=True, blank=True)
+    swift_id_1 = models.CharField(max_length=12, null=True, blank=True)
+    ifsc_code_1 = models.CharField(max_length=12, null=True, blank=True)
+    iban_cpf_no_1 = models.CharField(max_length=30, null=True, blank=True)
+    correspondent_bank_1 = models.CharField(max_length=75, null=True, blank=True)
+    intermediary_id_1 = models.CharField(max_length=12, null=True, blank=True)
+    sort_code_1 = models.CharField(max_length=10, null=True, blank=True)
+    bank_ac_holder_1 = models.CharField(max_length=50, null=True, blank=True)
+    bank_ac_no_1 = models.CharField(max_length=35, null=True, blank=True)
+    bank_id_2 = models.IntegerField(null=True, blank=True)
+    bank_name_2 = models.CharField(max_length=60, null=True, blank=True)
+    bank_br_id_2 = models.IntegerField(null=True, blank=True)
+    bank_br_name_2 = models.CharField(max_length=100, null=True, blank=True)
+    swift_id_2 = models.CharField(max_length=12, null=True, blank=True)
+    ifsc_code_2 = models.CharField(max_length=12, null=True, blank=True)
+    iban_cpf_no_2 = models.CharField(max_length=30, null=True, blank=True)
+    correspondent_bank_2 = models.CharField(max_length=75, null=True, blank=True)
+    intermediary_id_2 = models.CharField(max_length=12, null=True, blank=True)
+    sort_code_2 = models.CharField(max_length=8, null=True, blank=True)
+    bank_ac_holder_2 = models.CharField(max_length=50, null=True, blank=True)
+    bank_ac_no_2 = models.CharField(max_length=35, null=True, blank=True)
+    pan_dms_path = models.CharField(max_length=75, null=True, blank=True)
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_fs_official_info"
+
+
+
+class FsOtherDtl(models.Model):
+    """Boiler suit and safety shoe size (legacy Fs_Other_Dtl)."""
+
+    fs_emp = models.OneToOneField("core.MstFsEmployee", db_column="fs_emp_id", primary_key=True, on_delete=models.CASCADE, related_name="+")
+    boiler_suit_size = models.CharField(max_length=4)
+    safety_shoes_size = models.IntegerField()
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+
+    class Meta:
+        db_table = "hr_fs_other_dtl"
+
+
+
+class FsPrvRigEx(models.Model):
+    """Previous rig experience (legacy Fs_Prv_Rig_Ex)."""
+
+    prv_rig_ex_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    rig_company_name = models.CharField(max_length=50)
+    rank = models.ForeignKey("core.MstRank", db_column="rank_id", on_delete=models.PROTECT, related_name="+")
+    rig = models.ForeignKey("core.MstRig", db_column="rig_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    rig_name = models.CharField(max_length=40, null=True, blank=True)
+    rig_subtype = models.ForeignKey("core.MstRigSubtype", db_column="rig_subtype_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    rig_location = models.CharField(max_length=25, null=True, blank=True)
+    date_format = models.CharField(max_length=1, null=True, blank=True)
+    from_dt = models.DateField(null=True, blank=True)
+    to_dt = models.DateField(null=True, blank=True)
+    exp_years = models.IntegerField(null=True, blank=True)
+    exp_months = models.IntegerField(null=True, blank=True)
+    display_order = models.IntegerField()
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_fs_prv_rig_ex"
+
+
+
+class FsQualification(models.Model):
+    """Qualifications of an employee (legacy Fs_Qualification)."""
+
+    fs_qualification_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    qualification = models.ForeignKey("core.MstQualification", db_column="qualification_id", on_delete=models.PROTECT, related_name="+")
+    completion_year = models.CharField(max_length=4, null=True, blank=True)
+    institute_name = models.CharField(max_length=50, null=True, blank=True)
+    location = models.ForeignKey("core.MstLocation", db_column="location_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    remarks = models.CharField(max_length=50, null=True, blank=True)
+    marks_obtained = models.CharField(max_length=10, null=True, blank=True)
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_fs_qualification"
+
+
+
+class FsRelationDtl(models.Model):
+    """Family members of an employee (legacy Fs_Relation_Dtl)."""
+
+    fs_relation_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    fs_relation_name = models.CharField(max_length=30)
+    relation = models.ForeignKey("core.MstRelationDtl", db_column="relation_id", on_delete=models.PROTECT, related_name="+")
+    gender = models.CharField(max_length=1, null=True, blank=True)
+    fs_rel_dob = models.DateField(null=True, blank=True)
+    fs_rel_pob = models.CharField(max_length=20, null=True, blank=True)
+    fs_rel_country = models.ForeignKey("core.MstCountry", db_column="fs_rel_country_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    fs_rel_pp_no = models.CharField(max_length=15, null=True, blank=True)
+    fs_rel_pp_dt = models.DateField(null=True, blank=True)
+    fs_rel_pp_country = models.ForeignKey("core.MstCountry", db_column="fs_rel_pp_country_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    fs_rel_pp_place = models.ForeignKey("core.MstLocation", db_column="fs_rel_pp_place_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    fs_rel_pp_valid_till = models.DateField(null=True, blank=True)
+    fs_rel_pp_ecnr = models.CharField(max_length=1)
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_fs_relation_dtl"
+
+
+
+class FsVisa(models.Model):
+    """Visas of an employee (legacy Fs_Visa)."""
+
+    fs_visa_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    country = models.ForeignKey("core.MstCountry", db_column="country_id", on_delete=models.PROTECT, related_name="+")
+    fs_visa_no = models.CharField(max_length=15)
+    fs_visa_dt = models.DateField()
+    fs_visa_valid_till = models.DateField()
+    location = models.ForeignKey("core.MstLocation", db_column="location_id", on_delete=models.PROTECT, related_name="+")
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_fs_visa"
+
+
+
+class MstFsKinDtl(models.Model):
+    """Next of kin of an employee (legacy Mst_Fs_Kin_Dtl)."""
+
+    fs_kin_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    fs_kin_name = models.CharField(max_length=30)
+    relation = models.ForeignKey("core.MstRelationDtl", db_column="relation_id", on_delete=models.PROTECT, related_name="+")
+    fs_kin_addr = models.CharField(max_length=100)
+    fs_kin_tele = models.CharField(max_length=30)
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_mst_fs_kin_dtl"
+
+
+
+class FsCertificates(models.Model):
+    """Certificates held by an employee (legacy Fs_Certificates)."""
+
+    fs_certificate_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    cert = models.ForeignKey("core.MstCert", db_column="cert_id", on_delete=models.PROTECT, related_name="+")
+    cert_level = models.CharField(max_length=40, null=True, blank=True)
+    fs_cert_no = models.CharField(max_length=30, null=True, blank=True)
+    fs_cert_dt = models.DateField(null=True, blank=True)
+    location = models.ForeignKey("core.MstLocation", db_column="location_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    institute = models.ForeignKey("core.MstCertInstitute", db_column="cert_institute_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    cert_institute = models.CharField(max_length=100, null=True, blank=True)
+    fs_cert_valid_till = models.DateField(null=True, blank=True)
+    fs_cert_path = models.CharField(max_length=50)  # "fs_certificates/<id>_<n>.<ext>" once a file is stored; legacy text ("N/Images/...") until its file is migrated or when there is none
+    fs_cert_file_stale = models.CharField(max_length=1, default="N")  # Y: the valid-till changed after the file was stored, so the file is out of date and needs replacing
+    fs_cert_active = models.CharField(max_length=1)
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_fs_certificates"
+

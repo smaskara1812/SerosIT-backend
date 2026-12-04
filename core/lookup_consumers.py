@@ -39,6 +39,11 @@ LOOKUP_CONSUMERS = {
         "admin.approver_mapping",
         "masters.mail_recipient_mappings",
     ),
+    "masters.areas_of_interest": (
+        "hr.fs_applicants",
+        "hr.fs_employee",
+        "masters.fs_employees",
+    ),
     "masters.business_grps": (
         "masters.companies",
     ),
@@ -51,8 +56,14 @@ LOOKUP_CONSUMERS = {
     "masters.buss_certs": (
         "qhse.rig_certificates",
     ),
+    "masters.cert_institutes": (
+        "hr.fs_certificates",
+    ),
     "masters.cert_types": (
         "masters.certs",
+    ),
+    "masters.certs": (
+        "hr.fs_certificates",
     ),
     "masters.companies": (
         "hr.fs_offer_letters",
@@ -90,6 +101,8 @@ LOOKUP_CONSUMERS = {
     ),
     "masters.countries": (
         "hr.fs_applicants",
+        "hr.fs_employee",
+        "hr.fs_relation_dtl",
         "masters.companies",
         "masters.company_locations",
         "masters.country_states",
@@ -101,6 +114,7 @@ LOOKUP_CONSUMERS = {
     ),
     "masters.country_states": (
         "hr.fs_applicants",
+        "hr.fs_employee",
         "masters.fs_employees",
         "masters.locations",
     ),
@@ -127,6 +141,8 @@ LOOKUP_CONSUMERS = {
     ),
     "masters.emp_types": (
         "hr.fs_applicants",
+        "hr.fs_emp_status",
+        "hr.fs_employee",
         "masters.crew_schedule_exceptions",
         "masters.fs_catg_to_sstype",
         "masters.fs_emp_cur_status",
@@ -139,6 +155,8 @@ LOOKUP_CONSUMERS = {
         "qhse.activity_closure_analysis",
     ),
     "masters.fs_categories": (
+        "hr.fs_emp_status",
+        "hr.fs_employee",
         "masters.crew_change_reliever_mapping",
         "masters.crew_schedule_exceptions",
         "masters.fs_catg_to_rank_mapping",
@@ -153,6 +171,11 @@ LOOKUP_CONSUMERS = {
         "masters.user_category_mapping",
     ),
     "masters.fs_employees": (
+        "hr.fs_certificates",
+        "hr.fs_emp_status",
+        "hr.fs_employee",
+        "hr.fs_prv_rig_exp",
+        "hr.fs_relation_dtl",
         "masters.crew_schedule_exceptions",
         "masters.fs_emp_cur_status",
         "masters.rig_crew_exceptions",
@@ -208,6 +231,9 @@ LOOKUP_CONSUMERS = {
     ),
     "masters.locations": (
         "hr.fs_applicants",
+        "hr.fs_certificates",
+        "hr.fs_employee",
+        "hr.fs_relation_dtl",
         "masters.cert_institutes",
         "masters.company_locations",
         "masters.cost_centres",
@@ -250,13 +276,17 @@ LOOKUP_CONSUMERS = {
     ),
     "masters.qualifications": (
         "hr.fs_applicants",
+        "hr.fs_employee",
         "masters.fs_employees",
     ),
     "masters.ranks": (
         "hr.candidate_competencies",
         "hr.candidate_interviews",
         "hr.fs_applicants",
+        "hr.fs_emp_status",
+        "hr.fs_employee",
         "hr.fs_offer_letters",
+        "hr.fs_prv_rig_exp",
         "masters.crew_change_reliever_mapping",
         "masters.crew_schedule_exceptions",
         "masters.fs_catg_to_rank_mapping",
@@ -268,6 +298,9 @@ LOOKUP_CONSUMERS = {
         "masters.rig_crew_exceptions",
         "masters.travel_eligibility",
         "qhse.incident_details",
+    ),
+    "masters.relations": (
+        "hr.fs_relation_dtl",
     ),
     "masters.rig_operations": (
         "qhse.incident_details",
@@ -291,8 +324,11 @@ LOOKUP_CONSUMERS = {
         "drilling.performance_dashboard",
         "hr.candidate_competencies",
         "hr.candidate_interviews",
+        "hr.fs_emp_status",
+        "hr.fs_employee",
         "hr.fs_offer_letter_print",
         "hr.fs_offer_letters",
+        "hr.fs_prv_rig_exp",
         "masters.cost_centres",
         "masters.fs_emp_cur_status",
         "masters.fs_employees",
@@ -318,10 +354,12 @@ LOOKUP_CONSUMERS = {
         "reports.incidents",
     ),
     "masters.serv_subtypes": (
+        "hr.fs_emp_status",
         "masters.fs_catg_to_sstype",
         "masters.fs_emp_cur_status",
     ),
     "masters.serv_types": (
+        "hr.fs_emp_status",
         "masters.fs_catg_to_sstype",
         "masters.fs_emp_cur_status",
     ),

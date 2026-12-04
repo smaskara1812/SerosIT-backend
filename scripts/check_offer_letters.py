@@ -180,10 +180,13 @@ def run():
     print("The applicant's response")
     r = creator.post(f"{URL}{pk}/response/", {"response_status": "X"}, format="json")
     check("only N, A, D or C", r.status_code == 400)
-    for resp, expect in (("A", "A"), ("D", "R"), ("C", "C"), ("N", "N")):
+    r = creator.post(f"{URL}{pk}/response/", {"response_status": "A"}, format="json")
+    check("Accepted is not set from the plain response box: how it was accepted must be said", r.status_code == 400 and "how" in r.json()["error"], r.content[:200])
+    for resp, expect in (("D", "R"), ("C", "C"), ("N", "N")):
         r = creator.post(f"{URL}{pk}/response/", {"response_status": resp}, format="json")
         check(f"response {resp} makes the applicant {expect}", r.status_code == 200 and FsNewApplDtl.objects.get(pk=pk).fs_new_appl_status == expect, r.content[:200])
-    creator.post(f"{URL}{pk}/response/", {"response_status": "A"}, format="json")
+    r = creator.post(f"{URL}{pk}/manual-accept/", {"reason": "paper"}, format="multipart")
+    check("an offline acceptance makes the letter and the applicant Accepted", r.status_code == 200 and r.json()["response_status"] == "A" and FsNewApplDtl.objects.get(pk=pk).fs_new_appl_status == "A", r.content[:200])
 
     print("Revise")
     r = creator.post(f"{URL}{pk}/revise-self/")

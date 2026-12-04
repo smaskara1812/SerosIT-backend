@@ -37,6 +37,10 @@ REMOTE_RE = re.compile(r"remote:\s*[`'\"]([^`'\"]+)[`'\"]")
 DECLARED_RE = re.compile(r"(?:MENU_KEY|ENTITY_KEY|menuKey|MENU)\s*[:=]\s*['\"]([a-z_.0-9]+)['\"]")
 
 
+# A master's form that is also opened from another page (same schema, other menu key): that page may read the same dropdown lists.
+SHARED_SCHEMAS = {"fs-employees": ("hr.fs_employee",), "fs-emp-cur-status": ("hr.fs_emp_status",)}  # Rig Personnel > FS Employee / FS Employee Status use these forms
+
+
 def urls_in(text, keep_query=False):
     found = set(URL_RE.findall(text))
     found.update(u for u in REMOTE_RE.findall(text) if u.startswith("/api/"))
@@ -84,7 +88,8 @@ def references():
         m = re.search(r"menuKey:\s*['\"]([^'\"]+)['\"]", block)
         if not m or m.group(1) not in valid:
             continue
-        refs.extend((f"mastersSchemas.js:{slug}", {m.group(1)}, url) for url in sorted(urls_in(block, keep_query=True)))
+        keys = {m.group(1), *SHARED_SCHEMAS.get(slug, ())}
+        refs.extend((f"mastersSchemas.js:{slug}", keys, url) for url in sorted(urls_in(block, keep_query=True)))
     return refs
 
 

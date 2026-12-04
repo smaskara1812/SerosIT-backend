@@ -8,7 +8,7 @@ Drilling Report:
   "previous" sends it back to the creator. Reject is final. Reviving a letter (either Revise) also puts the letter and response status back to New and the applicant
   back to New, as the legacy Revise did.
 Who may edit: the creator while the letter is a draft or sent back; the approver only while it is reopened for revision; nobody once finalised.
-The response given by the applicant (accepted / declined / closed) is saved on the letter and passed on to the applicant's status (N->N, A->A, D->R, C->C), unless the
+The response given by the applicant (accepted / declined / closed; on screen through the signed link, or by HR) is saved on the letter and passed on to the applicant's status (N->N, A->A, D->R, C->C), unless the
 applicant has already joined.
 Not built yet (later): the mail sent on finalize, printing the letter, sending it to the applicant (letter status S / R), Excel import.
 """
@@ -20,6 +20,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from core import approvals
@@ -27,6 +28,7 @@ from core import audit as _audit
 from core.models import ApproverMappingDtl, MstEd, MstUser, RigSiteMapping
 from core.permissions import HasMenuPermission
 from core.training_group import allowed_category_ids
+from hr import offer_acceptance as oa
 from hr import offer_letter_autoclose
 from hr.models import FsNewApplDtl, FsOfferLetter, FsOfferLetterComponent
 from hr.views import HrMasterViewSet
@@ -87,6 +89,7 @@ class OfferLetterSerializer(serializers.ModelSerializer):
     approved_by_name = serializers.SerializerMethodField()
     total_of_components = serializers.SerializerMethodField()
     auto_close_note = serializers.SerializerMethodField()
+    acceptance = serializers.SerializerMethodField()
 
     class Meta:
         model = FsOfferLetter
@@ -97,6 +100,20 @@ class OfferLetterSerializer(serializers.ModelSerializer):
     # ── read side ──
     def get_applicant_name(self, obj):
         return str(obj.fs_new_appl)
+
+    def get_acceptance(self, obj):
+        """How the applicant answered, or what became of the signing link: the newest acceptance row (hr/offer_acceptance.py), in words HR can read."""
+        row = oa.latest(obj)
+        key, label = oa.status_of(row)
+        out = {"key": key, "label": label, "attempts": len(list(obj.acceptances.all()))}
+        if row is not None:
+            out.update({
+                "id": row.pk, "method": row.method, "sent_dt": row.cr_dt, "expires_dt": row.expires_dt, "opened_dt": row.opened_dt, "response_dt": row.response_dt,
+                "typed_name": row.typed_name, "decline_reason": row.decline_reason, "has_certificate": bool(row.signed_pdf_path), "has_signed_letter": bool(row.signed_letter_path), "has_scan": bool(row.manual_scan_path),
+                "manual_reason": oa.MANUAL_REASONS.get(row.manual_reason, ""), "manual_note": row.manual_note, "recorded_by": self._user_name(row.cr_user_id) if row.method == "M" else "",
+                "mitc_version": row.mitc_version,
+            })
+        return out
 
     # The three labels below are written exactly as the dropdowns write them (the same text as display_name on their own lists), so a picked value does not flicker
     # between two spellings once the form reloads it.
@@ -266,7 +283,7 @@ class OfferLetterSerializer(serializers.ModelSerializer):
 class OfferLetterViewSet(HrMasterViewSet):
     queryset = FsOfferLetter.objects.select_related(
         "fs_new_appl", "fs_new_appl__appl_fs_category", "rank", "rig_site_mapping", "rig_site_mapping__rig", "company", "authority_user", "travel_eligibility", "travel_eligibility__rank"
-    ).prefetch_related("components__component")
+    ).prefetch_related("components__component", "acceptances")
     serializer_class = OfferLetterSerializer
     entity_key = ENTITY_KEY
     name_field = "fs_offer_letter_dt"
@@ -275,7 +292,7 @@ class OfferLetterViewSet(HrMasterViewSet):
     export_exclude_fields = ["components"]  # the pay lines do not fit one CSV row; the total is in salary_amt
     search_fields = ["fs_new_appl__fs_emp_fname", "fs_new_appl__fs_emp_lname", "rig_site_mapping__rig__rig_name", "contact_person"]
     action_perm_overrides = {"applicant_search": ("add", "edit"), "applicant_info": ("add", "edit"), "meta": ("view", "add", "edit"), "components_master": ("view", "add", "edit"),
-                             "response": "edit"}
+                             "response": "edit", "manual_accept": "edit"}
 
     _ORDERINGS = {
         "recent": ("-fs_offer_letter_dt", "-fs_new_appl_id"),
@@ -457,6 +474,7 @@ class OfferLetterViewSet(HrMasterViewSet):
             apply_fn(letter, uid)
             if resets_letter:  # legacy Revise: the letter starts again, and so does the applicant
                 letter.offer_letter_status, letter.response_status, letter.auto_closed_dt = "N", "N", None
+                oa.cancel_live_links(letter.pk)  # a revised letter is not the one the applicant was sent
                 FsNewApplDtl.objects.filter(pk=applicant.pk).update(fs_new_appl_status="N", mod_user_id=uid, mod_dt=timezone.now())
             letter.save()
         letter = self.get_queryset().get(pk=letter.pk)
@@ -486,11 +504,14 @@ class OfferLetterViewSet(HrMasterViewSet):
 
     @action(detail=True, methods=["post"], url_path="response")
     def response(self, request, pk=None):
-        """The applicant's answer (N / A / D / C). Only on an approved letter; passed on to the applicant's status unless he has joined."""
+        """The applicant's answer (N / D / C), recorded by HR. Only on an approved letter; passed on to the applicant's status unless he has joined. An acceptance is recorded with
+        'manual-accept' (how it was accepted is kept); an acceptance on screen arrives through the public offer page."""
         letter = self.get_object()
         value = request.data.get("response_status")
         if value not in RESPONSE_STATUS:
             return Response({"error": "Choose New, Accepted, Declined or Closed."}, status=400)
+        if value == "A":
+            return Response({"error": "To record an acceptance, say how the applicant accepted (Mark as accepted)."}, status=400)
         if letter.cr_status != "F" or letter.l1_approval_status != "A":
             return Response({"error": "The response can be recorded once the letter is approved."}, status=400)
         applicant = letter.fs_new_appl
@@ -499,12 +520,28 @@ class OfferLetterViewSet(HrMasterViewSet):
         uid, old = self._uid(), self._snapshot(letter)
         old["applicant_status"] = applicant.fs_new_appl_status
         with transaction.atomic():
-            letter.response_status, letter.mod_user_id, letter.mod_dt = value, uid, timezone.now()
-            letter.auto_closed_dt = None  # a response given by a person replaces the automatic close
-            letter.save()
-            FsNewApplDtl.objects.filter(pk=applicant.pk).update(fs_new_appl_status=APPLICANT_STATUS_FOR_RESPONSE[value], mod_user_id=uid, mod_dt=timezone.now())
+            oa.apply_response(letter, value, uid)  # replaces any automatic close and ends any signing link still open
         letter = self.get_queryset().get(pk=letter.pk)
         new = self._snapshot(letter)
         new["applicant_status"] = APPLICANT_STATUS_FOR_RESPONSE[value]
         _audit.record_action(request, "update", self.entity_key, letter.pk, self.label_for(letter), self._diff(old, new) or None, target=letter)
+        return Response(self.get_serializer(letter).data)
+
+    @action(detail=True, methods=["post"], url_path="manual-accept", parser_classes=[MultiPartParser, FormParser, JSONParser])
+    def manual_accept(self, request, pk=None):
+        """HR records that the applicant accepted without signing on screen (no device, a signed paper copy, a call ...). The reason is required, a note is required
+        for 'call' and 'other', and a scan of the signed paper is optional. The result is the same as an acceptance on screen: response Accepted, applicant Accepted."""
+        letter = self.get_object()
+        if letter.cr_status != "F" or letter.l1_approval_status != "A":
+            return Response({"error": "The response can be recorded once the letter is approved."}, status=400)
+        uid, old = self._uid(), self._snapshot(letter)
+        old["applicant_status"] = letter.fs_new_appl.fs_new_appl_status
+        row, error = oa.record_manual(letter, uid, request.data.get("reason"), request.data.get("note"), request.FILES.get("scan"))
+        if error:
+            return Response({"error": error}, status=400)
+        letter = self.get_queryset().get(pk=letter.pk)
+        new = self._snapshot(letter)
+        new["applicant_status"] = "A"
+        _audit.record_action(request, "update", self.entity_key, letter.pk, self.label_for(letter), self._diff(old, new) or None, target=letter,
+                             note=f"Accepted offline: {oa.MANUAL_REASONS[row.manual_reason]}." + (f" {row.manual_note}" if row.manual_note else ""))
         return Response(self.get_serializer(letter).data)

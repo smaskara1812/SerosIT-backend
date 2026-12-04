@@ -1,14 +1,13 @@
-"""Mailing an offer letter to the applicant (one letter, or many at once): the part that is planned but NOT configured yet.
+"""Mailing an offer letter to the applicant (one letter, or many at once).
 
-What is here today: the checks that decide whether a letter can be mailed (`mail_problems`), and the one place the sending will be wired in (`send_offer_letter`),
-which for now only says it is not configured. Bulk sending already works up to that point: every selected letter is checked, and each applicant will get his own mail
-with his own letter attached, never a shared mail. Wiring it later means writing `send_offer_letter` (subject, body, Cc/Bcc and the people who get a copy are still to be
-decided) and setting MAIL_CONFIGURED to True; the Email Log, redirect and logging rules of the other automatic mails (core/mailer.py) are the ones to use.
+HR sends the letter from Print Offer Letter. The applicant gets ONE mail of his own with the letter attached and a link to read it and accept it on screen
+(hr/offer_acceptance.py). Sending again (Resend) makes a new link and ends the old one. Bulk sending checks every selected letter first and sends each applicant his
+own mail with his own link, never a shared mail. The mail goes through the designated sender like the other automatic mails (Email Log, mail redirect rules).
 """
 
-from hr import offer_letter_pdf
+from hr import offer_acceptance, offer_letter_pdf
 
-MAIL_CONFIGURED = False
+MAIL_CONFIGURED = True
 NOT_CONFIGURED = "Sending the offer letter by mail is not configured yet."
 MAX_BULK = 200
 
@@ -17,16 +16,25 @@ class MailNotConfigured(Exception):
     pass
 
 
+class MailFailed(Exception):
+    pass
+
+
 def mail_problems(letter):
-    """Why this letter cannot be mailed (an empty list when it can): it must be printable, and the applicant must have an e-mail address."""
+    """Why this letter cannot be mailed (an empty list when it can): it must be printable, the applicant must have an e-mail address, and the offer must still be
+    waiting for his answer."""
     out = list(offer_letter_pdf.problems_for(letter))
     if not (letter.fs_new_appl.fs_emp_email_pers or "").strip():
         out.append("The applicant has no e-mail address.")
+    out.extend(offer_acceptance.send_problems(letter))
     return out
 
 
-def send_offer_letter(letter, pdf_bytes, request):
-    """Mails one applicant his offer letter (the PDF attached). Not configured yet."""
+def send_offer_letter(letter, pdf_bytes, request, user_id=None):
+    """Mails one applicant his offer letter (the PDF attached) with his signing link. Returns the acceptance row. Raises MailNotConfigured or MailFailed."""
     if not MAIL_CONFIGURED:
         raise MailNotConfigured(NOT_CONFIGURED)
-    raise NotImplementedError  # the real sending goes here
+    try:
+        return offer_acceptance.issue_link(letter, user_id, request, pdf_bytes)
+    except offer_acceptance.LinkMailFailed as exc:
+        raise MailFailed(str(exc)) from exc

@@ -193,6 +193,8 @@ FOLDER_PAGES = {
     "candidate_resumes": "hr.candidate_interviews",
     "fs_applicant_photos": "hr.fs_applicants",
     "fs_applicant_cv": "hr.fs_applicants",
+    "fs_certificates": "hr.fs_certificates",
+    "offer_acceptance": "hr.fs_offer_letter_print",
 }
 
 

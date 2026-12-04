@@ -30,7 +30,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
-from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Flowable, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from core.models import DocToSignMapping
 from core.pdf_reportlab import FONT, FONT_BOLD, register_fonts, text
@@ -290,10 +290,34 @@ def _signature_block(letter, styles, company_line=None):
     return block
 
 
+SIGN_MARK = "sigbox"  # the PDF's Keywords carry "sigbox:<page>:<x pt>:<y pt>" so the applicant's signature can be stamped on the exact line later
+
+
+class _SignatureLine(Flowable):
+    """'Signature: ____ Date: ____' with room above the line for the applicant's signature. It records where it sits in the PDF."""
+
+    def __init__(self, style):
+        super().__init__()
+        self.style, self.width, self.height = style, 170 * mm, 17 * mm
+
+    def wrap(self, availWidth, availHeight):
+        return self.width, self.height
+
+    def draw(self):
+        c = self.canv
+        c.setFont(self.style.fontName, self.style.fontSize)
+        c.setLineWidth(0.5)
+        c.drawString(0, 3 * mm, "Signature:")
+        c.line(21 * mm, 2.5 * mm, 92 * mm, 2.5 * mm)
+        c.drawString(100 * mm, 3 * mm, "Date:")
+        c.line(111 * mm, 2.5 * mm, 160 * mm, 2.5 * mm)
+        x, y = c.absolutePosition(0, 0)
+        c.setKeywords(f"{SIGN_MARK}:{c.getPageNumber()}:{x:.1f}:{y:.1f}")
+
+
 def _acceptance(name, styles):
     return [Spacer(1, 5 * mm), Paragraph("Acceptance", styles["bold"]),
-            Paragraph(text(f"I, {name}, accept the above terms and conditions."), styles["plain"]), Spacer(1, 4 * mm),
-            Paragraph("Signature: ________________________ Date: _____________________________", styles["plain"])]
+            Paragraph(text(f"I, {name}, accept the above terms and conditions."), styles["plain"]), Spacer(1, 2 * mm), _SignatureLine(styles["plain"])]
 
 
 def _address_block(letter, title_name, styles):

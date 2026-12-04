@@ -80,7 +80,7 @@ def run():
     r = admin.get(URL, {"page_size": 5}).json()
     check("lists approved letters only", r["count"] > 0 and all(x["workflow"] == "approved" for x in r["results"]))
     first = r["results"][0]
-    check("a row carries the letter, the template and the mail status", first["template_label"] in ("Fixed term", "Per day rate") and first["mail_status"] in ("Not sent", "Sent", "Resent") and "can_print" in first)
+    check("a row carries the letter, the template and the mail status", first["template_label"] in ("Fixed term", "Per day rate") and first["mail_status"] in ("Not sent", "Sent", "Opened", "Signed", "Declined", "Link expired", "Link cancelled", "Accepted offline", "Locked") and "can_print" in first)
     check("filter by template works", admin.get(URL, {"template": "per_day", "page_size": 1}).json()["count"] > 0 and admin.get(URL, {"template": "fixed_term", "page_size": 1}).json()["count"] > 0)
     check("meta answers", admin.get(URL + "meta/").status_code == 200)
     check("a letter that is not approved is not here", FsOfferLetter.objects.exclude(cr_status="F", l1_approval_status="A").exists() is False or admin.get(f"{URL}{FsOfferLetter.objects.exclude(cr_status='F', l1_approval_status='A').first().pk}/").status_code == 404)
@@ -104,8 +104,6 @@ def run():
     check("view-only with the category can open it", viewer.get(f"{URL}{fixed.pk}/pdf/").status_code == 200)
     check("no rights: closed", nobody.get(URL).status_code == 403 and nobody.get(f"{URL}{fixed.pk}/pdf/").status_code == 403)
     check("signed out: refused", APIClient(HTTP_HOST="localhost").get(URL).status_code in (401, 403))
-    res = admin.post(f"{URL}{fixed.pk}/send-mail/")
-    check("Send mail answers 'not configured'", res.status_code == 501 and "not configured" in res.json()["error"])
 
     print("What the letter says")
     FsOfferLetterComponent.objects.filter(offer_letter=fixed, component_id__in=[4, 34]).delete()
@@ -136,11 +134,13 @@ def run():
         check("the per-day letter states the day rate and has no salary table", "consolidated day rate of INR" in day and "Monthly Salary Component" not in day and "Appointment as Retainer" in day)
 
     print("Bulk send")
+    FsOfferLetter.objects.filter(pk__in=[fixed.pk, per_day.pk]).update(response_status="N")  # the offer must still be waiting for an answer to be mailed
+    FsNewApplDtl.objects.filter(pk__in=[fixed.pk, per_day.pk]).update(fs_new_appl_status="N")
     FsNewApplDtl.objects.filter(pk=fixed.pk).update(fs_emp_email_pers="a@example.com")
     FsNewApplDtl.objects.filter(pk=per_day.pk).update(fs_emp_email_pers="b@example.com")
     FsOfferLetterComponent.objects.filter(offer_letter=fixed, component_id=1).update(amount=18305)  # put the Basic back, then break another letter below
     res = admin.post(URL + "send-mail-bulk/", {"ids": [per_day.pk, per_day.pk]}, format="json")
-    check("selected letters are checked one by one; mail is not configured", res.status_code == 501 and "not configured" in res.json()["error"] and res.json()["ready"] == 1 and len(res.json()["results"]) == 1, res.content[:300])
+    check("selected letters are checked one by one", res.status_code == 200 and res.json()["ready"] == 1 and len(res.json()["results"]) == 1 and res.json()["sent"] == 1, res.content[:300])
     noemail = FsOfferLetter.objects.filter(cr_status="F", l1_approval_status="A", fs_new_appl__appl_fs_category_id=4).exclude(pk__in=[fixed.pk, per_day.pk]).order_by("-fs_offer_letter_dt").first()
     FsNewApplDtl.objects.filter(pk=noemail.pk).update(fs_emp_email_pers="")
     res = admin.post(URL + "send-mail-bulk/", {"ids": [per_day.pk, noemail.pk, 99999999]}, format="json").json()
@@ -165,9 +165,19 @@ def run():
 
 
 if __name__ == "__main__":
-    with transaction.atomic():
-        run()
-        transaction.set_rollback(True)
+    from unittest import mock
+
+    from django.conf import settings
+
+    folder = os.path.join(settings.MEDIA_ROOT, "offer_acceptance")
+    before = set(os.listdir(folder)) if os.path.isdir(folder) else set()
+    try:
+        with mock.patch("core.mailer.send_scheduled_email", return_value={"ok": True}), transaction.atomic():  # no real mail; nothing saved
+            run()
+            transaction.set_rollback(True)
+    finally:
+        for name in (set(os.listdir(folder)) - before) if os.path.isdir(folder) else ():
+            os.unlink(os.path.join(folder, name))
     if FAILED:
         print(f"\n{len(FAILED)} FAILED: " + "; ".join(FAILED))
         sys.exit(1)
