@@ -90,7 +90,7 @@ def api_checks():
     ok = hr.post(f"{base}{appl.pk}/transfer/", {**d, "cost_centre": d["cost_centre"] or 1}, format="json")
     check("the transfer works", ok.status_code == 200 and ok.json()["fs_emp_id"] and ok.json()["applicant"]["fs_new_appl_status"] == "J", ok.content[:300])
     check("the applicant now shows under Joined, not Waiting", not any(x["fs_new_appl_id"] == appl.pk for x in viewer.get(base).json()["results"])
-          and any(x["fs_new_appl_id"] == appl.pk for x in viewer.get(base, {"status": "J", "ordering": "-doj"}).json()["results"]))
+          and any(x["fs_new_appl_id"] == appl.pk for x in viewer.get(base, {"status": "J", "search": appl.fs_emp_lname, "page_size": 500}).json()["results"]))
     check("it cannot be done twice", hr.post(f"{base}{appl.pk}/transfer/", d, format="json").status_code == 400)
     check("the crew groups follow the rig", viewer.get(f"{base}crew-groups/", {"rig": d["rig"]}).status_code == 200)
 
@@ -159,7 +159,9 @@ def run():
         old = MstFsEmployee.objects.filter(fs_emp_active="N").exclude(pk=emp.pk).filter(prvrigex__isnull=False).first() if False else None
         old = (FsPrvRigEx.objects.values_list("fs_emp_id", flat=True).first())
         FsNewApplDtl.objects.filter(pk=other.pk).update(prv_fs_emp_id=old)
+        other.refresh_from_db()
         d2 = et.defaults_for(other)
+        check("a re-hire form starts with the former employee's rows", len(d2["prev_experience"]) == FsPrvRigEx.objects.filter(fs_emp_id=old).count() and len(d2["qualifications"]) == FsQualification.objects.filter(fs_emp_id=old).count())
         d2["skill_category"] = "S"
         d2["cost_centre"] = d2["cost_centre"] or 1
         grp = None
@@ -176,6 +178,39 @@ def run():
         check("and the bank record, not an empty one", FsOfficialInfo.objects.get(fs_emp=emp2).pan == FsOfficialInfo.objects.filter(fs_emp_id=old).first().pan)
         check("the crew group is recorded when chosen", d2["crew_grp"] is None or CrewGrpDtl.objects.filter(fs_emp=emp2, crew_grp_id=d2["crew_grp"]).count() == 1)
         check("a manpower approval is recorded when the rig has a contract", not d2["rig"] or ManpowerApproval.objects.filter(fs_emp=emp2).count() <= 1)
+
+    print("Qualifications and previous experience entered on the form")
+    third = ready_applicant(skip=[appl.pk] + ([other.pk] if other else []))
+    if third is None:
+        print("  (no third applicant to test with)")
+    else:
+        from core.models import MstQualification, MstRank
+
+        q1, q2 = list(MstQualification.objects.order_by("pk")[:2])
+        rk = MstRank.objects.first()
+        d3 = et.defaults_for(third)
+        d3["skill_category"], d3["cost_centre"] = "S", d3["cost_centre"] or 1
+        if et.ntbr_matches(third.fs_emp_fname, third.fs_emp_lname, third.fs_emp_dob):
+            d3["confirm_ntbr"] = True
+        check("a new person starts with the applicant's qualification", bool(third.prv_fs_emp_id) or [r["qualification"] for r in d3["qualifications"]] == ([third.qualification_id] if third.qualification_id else []) and d3["prev_experience"] == [])
+        bad = {**d3, "qualifications": [{"qualification": q1.pk, "completion_year": "12"}, {"qualification": q1.pk}, {"institute_name": "x"}],
+               "prev_experience": [{"rig_company_name": "", "rank": None, "date_format": "D", "from_dt": "2020-01-01", "to_dt": "2019-01-01"}]}
+        probs = et.problems_for(third, bad)
+        check("bad rows are reported with their row number", any(p.startswith("Qualification 1:") and "4 digits" in p for p in probs) and any(p.startswith("Qualification 2:") and "twice" in p for p in probs)
+              and any(p.startswith("Qualification 3:") for p in probs) and any(p.startswith("Experience 1:") for p in probs), probs)
+        try:
+            et.transfer(third.pk, bad, 1)
+            check("bad rows stop the transfer", False)
+        except et.TransferError:
+            check("bad rows stop the transfer", FsNewApplDtl.objects.get(pk=third.pk).fs_new_appl_status == "A")
+        good = {**d3, "qualifications": [{"qualification": q1.pk, "completion_year": "2012", "institute_name": "  Some   Institute "}, {"qualification": q2.pk}],
+                "prev_experience": [{"rig_company_name": "Acme", "rank": rk.pk, "date_format": "D", "from_dt": "2015-01-10", "to_dt": "2017-04-09"},
+                                    {"rig_company_name": "Beta", "rank": rk.pk, "exp_years": 2, "exp_months": 1}]}
+        emp3 = et.transfer(third.pk, good, 1)
+        rows = list(FsQualification.objects.filter(fs_emp=emp3).order_by("pk"))
+        check("the qualification rows are written, tidied", [(r.qualification_id, r.completion_year, r.institute_name) for r in rows] == [(q1.pk, "2012", "Some Institute"), (q2.pk, None, None)])
+        exp = list(FsPrvRigEx.objects.filter(fs_emp=emp3).order_by("display_order"))
+        check("the experience rows are written in order with worked-out experience", [(x.rig_company_name, x.display_order, x.exp_years, x.exp_months) for x in exp] == [("Acme", 1, 2, 3), ("Beta", 2, 2, 1)])
 
     print("The not-to-be-rehired confirmation")
     third = ready_applicant(skip=[appl.pk] + ([other.pk] if other else []))

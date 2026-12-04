@@ -32,7 +32,7 @@ from django.db import transaction
 
 from hr.models import CandidateInterviewHdr, FsCertificates, FsNewApplDtl
 
-from core.media_uploads import IMAGE_EXTENSIONS, check_existing_file, detect_extension, next_sequence
+from core.media_uploads import IMAGE_EXTENSIONS, check_existing_file, detect_extension, next_sequence, store_resume
 from core.models import (
     DocToSignMapping,
     HseDrillRecordPhotoUpload,
@@ -101,6 +101,7 @@ class Command(BaseCommand):
         for t in TARGETS:
             lines += self._run_target(t, source, apply)
         lines += self._run_applicant_cvs(source, apply)
+        lines += self._run_employee_resumes(source, apply)
         lines += self._run_fs_certificates(source, apply)
         lines += self._run_interviewers(source, apply)
         lines += self._run_signatures(source, apply)
@@ -197,6 +198,55 @@ class Command(BaseCommand):
                 for pk, new in updates:
                     FsNewApplDtl.objects.filter(pk=pk).update(cv_path=new)
         self._summary("Applicant CVs", counts, len(updates), apply)
+        return out
+
+    def _run_employee_resumes(self, source, apply):
+        """Employee resumes (FS Employee > Resume). The legacy Resume Path column held only placeholders ("N/Images/Emp_Documents/<id>.zip", nothing uploaded) and links to
+        the old document server, no real file, so every value that is not already a new-style path (fs_emp_resume/...) is CLEARED. Then each employee made from an
+        applicant who has a CV file in Images/Fs_Emp_CV (named by the applicant id) gets that file as their resume: a zip is opened and its one file stored on its own
+        (fs_emp_resume/<name>_resume_<mmyy>.<ext>) so it can be previewed. An employee who already has a new-style resume is left alone. Safe to run again."""
+        folder = os.path.join(source, "Fs_Emp_CV")
+        index = {}
+        for name in (os.listdir(folder) if os.path.isdir(folder) else []):
+            stem, ext = os.path.splitext(name)
+            if stem.isdigit() and ext.lower() in CV_EXTS:
+                index.setdefault(int(stem), name)
+        out, counts, set_to, cleared = [], {}, {}, 0
+        for emp in MstFsEmployee.objects.exclude(dms_path_resume__startswith="fs_emp_resume/").exclude(dms_path_resume__isnull=True).exclude(dms_path_resume="").order_by("pk"):
+            out.append(("Employee resume", emp.pk, emp.dms_path_resume, "", "old value cleared (no file behind it)"))
+            cleared += 1
+        for appl in FsNewApplDtl.objects.filter(fs_emp__isnull=False).order_by("fs_new_appl_id"):
+            real = index.get(appl.fs_new_appl_id)
+            if not real:
+                continue
+            emp = MstFsEmployee.objects.filter(pk=appl.fs_emp_id).first()
+            if emp is None or (emp.dms_path_resume or "").startswith("fs_emp_resume/") or emp.pk in set_to:
+                continue
+            src = os.path.join(folder, real)
+            if apply:
+                new, err = store_resume(src, str(emp))
+            else:
+                new, err = "(would be filed)", None
+                if real.lower().endswith(".zip"):
+                    import zipfile
+
+                    try:
+                        with zipfile.ZipFile(src) as zf:
+                            n = len([i for i in zf.infolist() if not i.is_dir()])
+                        err = None if n == 1 else f"the zip holds {n} files, expected one"
+                    except zipfile.BadZipFile:
+                        err = "the zip file is damaged"
+            result = "filed" if not err and apply else ("would file" if not err else f"rejected: {err}")
+            counts[result.split(":")[0]] = counts.get(result.split(":")[0], 0) + 1
+            out.append(("Employee resume", emp.pk, f"applicant {appl.fs_new_appl_id}: {real}", new or "", result))
+            if new and apply:
+                set_to[emp.pk] = new
+        if apply:
+            with transaction.atomic():
+                MstFsEmployee.objects.exclude(dms_path_resume__startswith="fs_emp_resume/").exclude(dms_path_resume__isnull=True).update(dms_path_resume=None)
+                for pk, new in set_to.items():
+                    MstFsEmployee.objects.filter(pk=pk).update(dms_path_resume=new)
+        self.stdout.write(f"Employee resumes: old values {'cleared' if apply else 'that would be cleared'}: {cleared}; " + (", ".join(f"{n} {k}" for k, n in sorted(counts.items())) or "no resumes to file"))
         return out
 
     def _run_fs_certificates(self, source, apply):

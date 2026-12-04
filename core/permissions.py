@@ -130,6 +130,7 @@ _ACTION_PERM = {
     # Incident Photos and HSE Drill photos: uploading/removing a photo on a
     # record needs Add or Edit on it — these used to fall back to View.
     "upload_photo": ("add", "edit"),
+    "upload_resume": ("add", "edit"),
     "delete_photo": ("add", "edit"),
     # HSE Leading/Lagging Indicators: the per-report Excel export.
     "export_report": "export",

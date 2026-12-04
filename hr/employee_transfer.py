@@ -82,6 +82,78 @@ def _plus_years(d, years):
         return d.replace(year=d.year + years, day=28)
 
 
+# ── qualifications and previous rig experience entered on the form ──────────────────────────────────────────────────────────────────────────
+
+QUAL_KEYS = ("qualification", "completion_year", "institute_name", "location", "marks_obtained", "remarks")
+EXP_KEYS = ("rig_company_name", "rank", "rig", "rig_name", "rig_location", "date_format", "from_dt", "to_dt", "exp_years", "exp_months")
+
+
+def _int(v):
+    return int(v) if str(v if v is not None else "").strip().lstrip("-").isdigit() else None
+
+
+def _date(v):
+    if isinstance(v, date):
+        return v
+    try:
+        return date.fromisoformat(str(v)) if v else None
+    except ValueError:
+        return None
+
+
+def prepare_rows(data):
+    """The qualification and previous-experience rows sent with the form, checked with the same rules as the two pages. Returns (qualification_rows, experience_rows,
+    problems); a row list that was not sent at all comes back as None (nothing entered here: a re-hire then still copies the former employee's rows)."""
+    from core.models import MstLocation, MstQualification
+    from .views.prv_rig_exp import clean_experience
+    from .views.qualifications import clean_qualification
+
+    problems, quals, exps = [], None, None
+    if isinstance(data.get("qualifications"), list):
+        quals, seen = [], set()
+        for n, row in enumerate(data["qualifications"], 1):
+            attrs = {k: row.get(k) for k in QUAL_KEYS if k in row}
+            errs = {}
+            qid = _int(row.get("qualification"))
+            qual = MstQualification.objects.filter(pk=qid).first() if qid else None
+            if qual is None:
+                errs["qualification"] = "Select the qualification."
+            elif qid in seen:
+                errs["qualification"] = "The same qualification is entered twice."
+            seen.add(qid)
+            loc_id = _int(row.get("location"))
+            if loc_id and not MstLocation.objects.filter(pk=loc_id).exists():
+                errs["location"] = "Select a valid location."
+            for name, limit in (("institute_name", 50), ("remarks", 50), ("marks_obtained", 10)):
+                if len(" ".join(str(row.get(name) or "").split())) > limit:
+                    errs[name] = f"Can't be longer than {limit} characters."
+            clean_qualification(attrs, errs)
+            problems += [f"Qualification {n}: {msg}" for msg in errs.values()]
+            quals.append({"qualification_id": qid, "location_id": loc_id or None, **{k: attrs.get(k) for k in ("completion_year", "institute_name", "marks_obtained", "remarks")}})
+    if isinstance(data.get("prev_experience"), list):
+        exps = []
+        for n, row in enumerate(data["prev_experience"], 1):
+            errs = {}
+            rank = MstRank.objects.filter(pk=_int(row.get("rank"))).first() if _int(row.get("rank")) else None
+            if rank is None:
+                errs["rank"] = "Select the rank."
+            rig = MstRig.objects.filter(pk=_int(row.get("rig"))).first() if _int(row.get("rig")) else None
+            vals = {
+                "rig_company_name": row.get("rig_company_name"), "rig": rig, "rig_name": row.get("rig_name"), "rig_location": row.get("rig_location"),
+                "date_format": row.get("date_format") or None, "from_dt": _date(row.get("from_dt")), "to_dt": _date(row.get("to_dt")),
+                "exp_years": _int(row.get("exp_years")), "exp_months": _int(row.get("exp_months")),
+            }
+            attrs = dict(vals)
+            clean_experience(vals.get, attrs, errs)
+            for name, limit in (("rig_company_name", 50), ("rig_name", 40), ("rig_location", 25)):
+                if len(attrs.get(name) or "") > limit:
+                    errs[name] = f"Can't be longer than {limit} characters."
+            problems += [f"Experience {n}: {msg}" for msg in errs.values()]
+            exps.append({**{k: attrs.get(k) for k in ("rig_company_name", "rig_name", "rig_location", "date_format", "from_dt", "to_dt", "exp_years", "exp_months")},
+                         "rank_id": rank.pk if rank else None, "rig_id": rig.pk if rig else None, "rig_subtype_id": attrs["rig_subtype"].pk if attrs.get("rig_subtype") else None})
+    return quals, exps, problems
+
+
 # ── defaults for the Employee form ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def default_cost_centre(rig_id):
@@ -122,7 +194,24 @@ def defaults_for(appl):
         "fs_emp_email_official": None, "fs_emp_temporary": appl.appl_temporary or "Y", "key_personnel": letter.key_personnel if letter else None,
         # a re-hire starts from the former employee's experience
         **{name: (getattr(appl.prv_fs_emp, name, None) or None) if appl.prv_fs_emp_id else None for name in EXPERIENCE_FLAGS},
+        **starting_rows(appl),
     }
+
+
+def starting_rows(appl):
+    """The qualification and previous-experience rows the form starts with: a re-hire carries the former employee's rows; a new person starts with the one qualification
+    from the applicant (if any). HR can change, add or remove rows before saving."""
+    iso = lambda d: d.isoformat() if d else None
+    if appl.prv_fs_emp_id:
+        quals = [{"qualification": q.qualification_id, "completion_year": q.completion_year, "institute_name": q.institute_name, "location": q.location_id,
+                  "marks_obtained": q.marks_obtained, "remarks": q.remarks} for q in FsQualification.objects.filter(fs_emp_id=appl.prv_fs_emp_id).order_by("pk")]
+        exps = [{"rig_company_name": x.rig_company_name, "rank": x.rank_id, "rig": x.rig_id, "rig_name": x.rig_name, "rig_location": x.rig_location, "date_format": x.date_format,
+                 "from_dt": iso(x.from_dt), "to_dt": iso(x.to_dt), "exp_years": x.exp_years, "exp_months": x.exp_months}
+                for x in FsPrvRigEx.objects.filter(fs_emp_id=appl.prv_fs_emp_id).order_by("display_order", "pk")]
+    else:
+        quals = [{"qualification": appl.qualification_id, "completion_year": None, "institute_name": None, "location": None, "marks_obtained": None, "remarks": None}] if appl.qualification_id else []
+        exps = []
+    return {"qualifications": quals, "prev_experience": exps}
 
 
 def pay_rows(letter):
@@ -207,6 +296,7 @@ def problems_for(appl, data, today=None):
     rig_id, crew = data.get("rig"), data.get("crew_grp")
     if crew and rig_id and not MstCrewGrp.objects.filter(pk=crew, rig_id=rig_id).exists():
         out.append("That crew group belongs to another rig.")
+    out += prepare_rows(data)[2]
     return out
 
 
@@ -240,9 +330,32 @@ def _copy_photo(appl, emp):
     return f"fs_emp_photos/{name}"
 
 
+def _copy_resume(appl, emp):
+    """The applicant's CV becomes the employee's own resume file (a zip is opened so the file can be previewed); a re-hire without a CV of its own takes the
+    former employee's resume. Returns the new path, or None when there is nothing to copy or the file can't be used (the employee then starts without a resume)."""
+    import os
+
+    from django.conf import settings
+
+    from core.media_uploads import store_resume
+
+    candidates = [appl.cv_path or ""]
+    if appl.prv_fs_emp_id:
+        candidates.append(MstFsEmployee.objects.filter(pk=appl.prv_fs_emp_id).values_list("dms_path_resume", flat=True).first() or "")
+    for rel in candidates:
+        if not rel or rel.startswith(("N/", "/", "http")):
+            continue
+        src = os.path.join(str(settings.MEDIA_ROOT), rel)
+        if os.path.isfile(src):
+            path, _error = store_resume(src, str(emp))
+            if path:
+                return path
+    return None
+
+
 def transfer(appl_id, data, user_id, request=None, today=None):
     """Makes the applicant an employee. `data` holds what HR confirms: fs_emp_doj, hire_dt, fs_category, rank, emp_type, rig, cost_centre, crew_grp, fs_emp_staff_id,
-    fs_emp_email_official, fs_emp_temporary, key_personnel, skill_category, the six experience flags (vfd_rig_exp ... canrig_exp), confirm_ntbr. Raises TransferError. Returns the new MstFsEmployee."""
+    fs_emp_email_official, fs_emp_temporary, key_personnel, skill_category, the six experience flags (vfd_rig_exp ... canrig_exp), confirm_ntbr, and the optional lists qualifications / prev_experience. Raises TransferError. Returns the new MstFsEmployee."""
     now = timezone.now()
     with transaction.atomic():
         appl = FsNewApplDtl.objects.select_for_update().select_related("offer_letter").get(pk=appl_id)
@@ -267,10 +380,14 @@ def transfer(appl_id, data, user_id, request=None, today=None):
             qualification=appl.qualification, pan_no=appl.pan_no or None, aadhaar_no=appl.aadhaar_no or None, area_of_interest=appl.area_of_interest,
             pp_no=appl.pp_no or None, pp_dt=appl.pp_dt, pp_country=appl.pp_country if appl.pp_no else None, pin_code=appl.pin_code, pp_place=appl.pp_place,
             pp_valid_till=appl.pp_valid_till, pp_ecnr=appl.pp_ecnr, fs_emp_staff_id=data.get("fs_emp_staff_id") or None, fs_emp_doj=doj, hire_dt=data["hire_dt"],
-            fs_category=category, rank=rank, emp_type=emp_type, rig=rig, dms_path_resume=appl.cv_path or None, key_personnel=data.get("key_personnel") or None, skill_category=data.get("skill_category") or None,
+            fs_category=category, rank=rank, emp_type=emp_type, rig=rig, key_personnel=data.get("key_personnel") or None, skill_category=data.get("skill_category") or None,
             **{name: data.get(name) or None for name in EXPERIENCE_FLAGS},
             fs_emp_temporary=data.get("fs_emp_temporary") or "Y", fs_emp_active="Y", cr_user_id=user_id, cr_dt=now,
         )
+        resume = _copy_resume(appl, emp)
+        if resume:
+            emp.dms_path_resume = resume
+            emp.save(update_fields=["dms_path_resume"])
         photo = _copy_photo(appl, emp)
         if photo:
             emp.fs_emp_photo_path = photo
@@ -317,6 +434,7 @@ def transfer(appl_id, data, user_id, request=None, today=None):
         )
 
         former_id = appl.prv_fs_emp_id
+        quals, exps, _ = prepare_rows(data)
         official = FsOfficialInfo.objects.filter(fs_emp_id=former_id).first() if former_id else None
         if official:
             _clone(official, fs_emp_id=emp.pk, mod_user_id=user_id, mod_dt=now)
@@ -324,6 +442,8 @@ def transfer(appl_id, data, user_id, request=None, today=None):
             FsOfficialInfo.objects.create(fs_emp=emp, vpf_rate=0)
         if former_id:
             for model in REHIRE_COPIES:
+                if (model is FsQualification and quals is not None) or (model is FsPrvRigEx and exps is not None):
+                    continue  # the form carried these rows (the former employee's, as edited), so they are written below instead
                 for row in model.objects.filter(fs_emp_id=former_id).order_by("pk"):
                     over = {"fs_emp_id": emp.pk, "cr_user_id": user_id, "cr_dt": now}
                     cloned = _clone(row, **{k: v for k, v in over.items() if k in {f.attname for f in model._meta.fields}})
@@ -332,6 +452,11 @@ def transfer(appl_id, data, user_id, request=None, today=None):
             other = FsOtherDtl.objects.filter(fs_emp_id=former_id).first()
             if other:
                 _clone(other, fs_emp_id=emp.pk, cr_user_id=user_id, cr_dt=now)
+
+        for q in quals or []:
+            FsQualification.objects.create(fs_emp_id=emp.pk, cr_user_id=user_id, cr_dt=now, **q)
+        for n, x in enumerate(exps or [], 1):
+            FsPrvRigEx.objects.create(fs_emp_id=emp.pk, display_order=n, cr_user_id=user_id, cr_dt=now, **x)
 
         old_status = appl.fs_new_appl_status
         appl.fs_new_appl_status, appl.fs_emp_id, appl.mod_user_id, appl.mod_dt = "J", emp.pk, user_id, now

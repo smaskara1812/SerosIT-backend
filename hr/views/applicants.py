@@ -25,7 +25,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from core import audit as _audit
-from core.media_uploads import IMAGE_EXTENSIONS, media_url, next_sequence, save_media_file
+from core.media_uploads import IMAGE_EXTENSIONS, RESUME_EXTENSIONS, media_url, next_sequence, resume_stem, save_media_file
 from core.models import MstFsCategory, MstFsEmployee, MstRank
 from core.permissions import HasMenuPermission
 from core.training_group import allowed_category_ids
@@ -35,7 +35,7 @@ from hr.views import HrMasterViewSet
 
 ENTITY_KEY = "hr.fs_applicants"
 PHOTO_FOLDER, CV_FOLDER = "fs_applicant_photos", "fs_applicant_cv"
-CV_EXTENSIONS = (".pdf", ".doc", ".docx", ".jpg", ".jpeg", ".png", ".zip")
+CV_EXTENSIONS = RESUME_EXTENSIONS  # a CV is uploaded as a file that opens (pdf, word, rtf, picture), never a zip
 PHOTO_MB, CV_MB = 5, 10
 STATUS = {"N": "New", "C": "Closed", "R": "Rejected", "A": "Accepted", "J": "Joined"}
 BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
@@ -86,6 +86,7 @@ class FsApplicantSerializer(serializers.ModelSerializer):
     offer_letter_doj = serializers.SerializerMethodField()
     photo_url = serializers.SerializerMethodField()
     cv_url = serializers.SerializerMethodField()
+    cv_name = serializers.SerializerMethodField()
 
     gender = serializers.ChoiceField(choices=["M", "F"])
     marital_status = serializers.ChoiceField(choices=["Unmarried", "Married"], required=False, allow_null=True, allow_blank=True)
@@ -123,6 +124,9 @@ class FsApplicantSerializer(serializers.ModelSerializer):
 
     def get_photo_url(self, obj):
         return self._url(obj.fs_emp_photo_path, PHOTO_FOLDER)
+
+    def get_cv_name(self, obj):
+        return os.path.basename(obj.cv_path) if obj.cv_path else None
 
     def get_cv_url(self, obj):
         return self._url(obj.cv_path, CV_FOLDER)
@@ -392,8 +396,8 @@ class FsApplicantViewSet(HrMasterViewSet):
             f = request.FILES.get("file")
             if not f:
                 return Response({"error": "file is required"}, status=400)
-            seq = next_sequence(folder, instance.pk)
-            new, error = save_media_file(f, folder, f"{instance.pk}_{seq}", allowed_extensions=extensions, max_size_mb=max_mb)
+            stem = resume_stem(str(instance), folder) if folder == CV_FOLDER else f"{instance.pk}_{next_sequence(folder, instance.pk)}"  # a CV is named <name>_resume_<mmyy>
+            new, error = save_media_file(f, folder, stem, allowed_extensions=extensions, max_size_mb=max_mb)
             if error:
                 return Response({"error": error}, status=400)
         FsNewApplDtl.objects.filter(pk=instance.pk).update(**{field: new, "mod_user_id": self._current_user_id(request) or 1, "mod_dt": timezone.now()})

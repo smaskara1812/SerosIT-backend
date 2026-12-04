@@ -38,6 +38,7 @@ from django.conf import settings
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
 DEFAULT_ALLOWED_EXTENSIONS = IMAGE_EXTENSIONS + (".pdf",)
 DEFAULT_MAX_SIZE_MB = 10
+RESUME_EXTENSIONS = (".pdf", ".doc", ".docx", ".rtf", ".jpg", ".jpeg", ".png")  # an employee's resume, as a file that opens (no zips)
 
 # Extensions that must never appear anywhere in an uploaded filename, even
 # in a part that gets discarded — scripts/executables/markup that a
@@ -194,6 +195,7 @@ FOLDER_PAGES = {
     "fs_applicant_photos": "hr.fs_applicants",
     "fs_applicant_cv": "hr.fs_applicants",
     "fs_certificates": "hr.fs_certificates",
+    "fs_emp_resume": "hr.fs_employee",
     "offer_acceptance": "hr.fs_offer_letter_print",
 }
 
@@ -205,3 +207,68 @@ def media_url(request, rel_path):
         return None
     url = "/api/media/" + rel_path.lstrip("/")
     return request.build_absolute_uri(url) if request else url
+
+
+def resume_stem(person_name, folder):
+    """The file name (without extension) a resume is stored under: <name>_resume_<mmyy>, e.g. Saim_Aftab_resume_1226 (name as plain letters, spaces as underscores).
+    If a file with that name is already in the folder (same name uploaded again in the month, or two people with one name) a number is added: ..._1226_2."""
+    import re
+    import unicodedata
+    from datetime import date
+
+    plain = unicodedata.normalize("NFKD", person_name or "").encode("ascii", "ignore").decode()
+    plain = re.sub(r"[^A-Za-z0-9]+", "_", plain).strip("_")[:60] or "employee"
+    base = f"{plain}_resume_{date.today():%m%y}"
+    folder_path = os.path.join(settings.MEDIA_ROOT, folder)
+    taken = {os.path.splitext(n)[0].lower() for n in os.listdir(folder_path)} if os.path.isdir(folder_path) else set()
+    stem, n = base, 1
+    while stem.lower() in taken:
+        n += 1
+        stem = f"{base}_{n}"
+    return stem
+
+
+def store_resume(abs_src, person_name, folder="fs_emp_resume", max_size_mb=20):
+    """Puts a resume that is already on disk (an applicant's CV) into fs_emp_resume/<name>_resume_<mmyy>.<ext> and returns (rel_path, error). A zip is opened and its one file
+    stored on its own, so it can be previewed; any other file is checked with the upload guard and copied. The source is never changed or removed."""
+    import shutil
+    import zipfile
+
+    ext = os.path.splitext(abs_src)[1].lower()
+    dest_dir = os.path.join(settings.MEDIA_ROOT, folder)
+    if ext == ".zip":
+        try:
+            with zipfile.ZipFile(abs_src) as zf:
+                items = [i for i in zf.infolist() if not i.is_dir() and "__MACOSX" not in i.filename and not os.path.basename(i.filename).startswith(".")]
+                if len(items) != 1:
+                    return None, f"the zip holds {len(items)} files, expected one"
+                item = items[0]
+                inner = os.path.basename(item.filename)
+                inner_ext = os.path.splitext(inner)[1].lower()
+                if inner_ext not in RESUME_EXTENSIONS or _has_dangerous_extension(inner):
+                    return None, f"the file inside ({inner_ext or 'no extension'}) is not an allowed resume type"
+                if item.file_size > max_size_mb * 1024 * 1024:
+                    return None, f"larger than {max_size_mb} MB"
+                with zf.open(item) as fh:
+                    head = fh.read(16)
+                    if inner_ext in _MAGIC_SIGNATURES and not _matches(head, inner_ext):
+                        # a file saved under the wrong extension (an RTF named .doc, a JPEG named .png) is kept under what it really is
+                        true = next((e for e in (".pdf", ".jpg", ".png", ".rtf", ".doc") if _matches(head, e)), None)
+                        if true is None or true not in RESUME_EXTENSIONS:
+                            return None, "the file inside does not match its extension"
+                        inner_ext = true
+                    os.makedirs(dest_dir, exist_ok=True)
+                    name = f"{resume_stem(person_name, folder)}{inner_ext}"
+                    with open(os.path.join(dest_dir, name), "wb") as out:
+                        out.write(head)
+                        shutil.copyfileobj(fh, out)
+                return f"{folder}/{name}", None
+        except zipfile.BadZipFile:
+            return None, "the zip file is damaged"
+    err = check_existing_file(abs_src, allowed_extensions=RESUME_EXTENSIONS, max_size_mb=max_size_mb)
+    if err:
+        return None, err
+    os.makedirs(dest_dir, exist_ok=True)
+    name = f"{resume_stem(person_name, folder)}{ext}"
+    shutil.copy2(abs_src, os.path.join(dest_dir, name))
+    return f"{folder}/{name}", None

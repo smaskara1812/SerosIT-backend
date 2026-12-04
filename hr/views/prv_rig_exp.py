@@ -29,6 +29,81 @@ def months_between(start, end):
     return (end.year - start.year) * 12 + (end.month - start.month)
 
 
+def clean_experience(value, attrs, errors, inst=None, today=None):
+    """The rules for one previous-experience row, shared by the page and Make employee. `value(name)` gives the value now (new or kept), `attrs` holds what was sent and is
+    filled with the tidied values, `errors` collects {field: sentence}; `inst` is the saved row when editing."""
+    if "rig_company_name" in attrs:
+        attrs["rig_company_name"] = " ".join((attrs["rig_company_name"] or "").split())
+    if not value("rig_company_name"):
+        errors["rig_company_name"] = "Enter the rig company."
+    for name in ("rig_name", "rig_location"):
+        if name in attrs:
+            attrs[name] = " ".join((attrs[name] or "").split()) or None
+
+    rig = value("rig")
+    if rig is not None:  # a chosen rig brings its own name and subtype
+        attrs["rig_name"], attrs["rig_subtype"] = rig.rig_name, rig.rig_subtype
+
+    today = today or date.today()
+    fmt, start, end = value("date_format") or None, value("from_dt"), value("to_dt")
+    # an old row saved again with the period untouched keeps its dates and experience as they are (they were not all worked out the same way)
+    unchanged = inst is not None and (fmt, start, end) == (inst.date_format, inst.from_dt, inst.to_dt)
+    if unchanged:
+        pass
+    elif bool(start) != bool(end):
+        errors["to_dt" if start else "from_dt"] = "Enter both the From and To dates."
+    elif start and end:
+        fmt = fmt or "D"
+        if fmt not in FORMATS:
+            errors["date_format"] = "Choose Date, Month/Year or Year."
+        else:
+            if fmt == "M":
+                start, end = start.replace(day=1), end.replace(day=calendar.monthrange(end.year, end.month)[1])
+                first_of_end, this_month = end.replace(day=1), today.replace(day=1)
+                if start > this_month:  # the current month is allowed, the period runs to its month end
+                    errors["from_dt"] = "The From month can't be after this month."
+                elif first_of_end > this_month:
+                    errors["to_dt"] = "The To month can't be after this month."
+                elif first_of_end < start:
+                    errors["to_dt"] = "The To month must not be before the From month."
+            elif fmt == "Y":
+                start, end = date(start.year, 1, 1), date(end.year, 1, 1)
+                if start >= today:
+                    errors["from_dt"] = "The From year must be before today."
+                elif end >= today:
+                    errors["to_dt"] = "The To year must be before today."
+                elif end < start:
+                    errors["to_dt"] = "The To year must not be before the From year."
+            else:
+                if start >= today:
+                    errors["from_dt"] = "The From date must be before today."
+                elif end >= today:
+                    errors["to_dt"] = "The To date must be before today."
+                elif end <= start:
+                    errors["to_dt"] = "The To date must be later than the From date."
+    else:
+        fmt = None
+    attrs["date_format"], attrs["from_dt"], attrs["to_dt"] = fmt, start or None, end or None
+
+    years, months = value("exp_years"), value("exp_months")
+    if unchanged and start:
+        pass
+    elif start and end and not errors.keys() & {"from_dt", "to_dt", "date_format"}:
+        if fmt == "Y":
+            years = months = None
+        else:
+            total = months_between(start, end)
+            years, months = total // 12, total % 12
+    elif not start:
+        if years is None and months is None:
+            errors["exp_years"] = "Enter the From and To dates, or the experience in years and months."
+        if months is not None and not 0 <= months <= 11:
+            errors["exp_months"] = "Months can't be more than 11."
+        if years is not None and not 0 <= years <= 25:
+            errors["exp_years"] = "Years can't be more than 25."
+    attrs["exp_years"], attrs["exp_months"] = years, months
+
+
 class FsPrvRigExSerializer(serializers.ModelSerializer):
     fs_emp_name = serializers.SerializerMethodField()
     fs_emp_staff_id = serializers.IntegerField(source="fs_emp.fs_emp_staff_id", read_only=True)
@@ -67,76 +142,7 @@ class FsPrvRigExSerializer(serializers.ModelSerializer):
             if allowed is not None and attrs["fs_emp"].fs_category_id not in allowed:
                 errors["fs_emp"] = "You can't add experience for this employee."
 
-        if "rig_company_name" in attrs:
-            attrs["rig_company_name"] = " ".join((attrs["rig_company_name"] or "").split())
-        if not value("rig_company_name"):
-            errors["rig_company_name"] = "Enter the rig company."
-        for name in ("rig_name", "rig_location"):
-            if name in attrs:
-                attrs[name] = " ".join((attrs[name] or "").split()) or None
-
-        rig = value("rig")
-        if rig is not None:  # a chosen rig brings its own name and subtype
-            attrs["rig_name"], attrs["rig_subtype"] = rig.rig_name, rig.rig_subtype
-
-        today = date.today()
-        fmt, start, end = value("date_format") or None, value("from_dt"), value("to_dt")
-        # an old row saved again with the period untouched keeps its dates and experience as they are (they were not all worked out the same way)
-        unchanged = not creating and (fmt, start, end) == (inst.date_format, inst.from_dt, inst.to_dt)
-        if unchanged:
-            pass
-        elif bool(start) != bool(end):
-            errors["to_dt" if start else "from_dt"] = "Enter both the From and To dates."
-        elif start and end:
-            fmt = fmt or "D"
-            if fmt not in FORMATS:
-                errors["date_format"] = "Choose Date, Month/Year or Year."
-            else:
-                if fmt == "M":
-                    start, end = start.replace(day=1), end.replace(day=calendar.monthrange(end.year, end.month)[1])
-                    first_of_end, this_month = end.replace(day=1), today.replace(day=1)
-                    if start > this_month:  # the current month is allowed, the period runs to its month end
-                        errors["from_dt"] = "The From month can't be after this month."
-                    elif first_of_end > this_month:
-                        errors["to_dt"] = "The To month can't be after this month."
-                    elif first_of_end < start:
-                        errors["to_dt"] = "The To month must not be before the From month."
-                elif fmt == "Y":
-                    start, end = date(start.year, 1, 1), date(end.year, 1, 1)
-                    if start >= today:
-                        errors["from_dt"] = "The From year must be before today."
-                    elif end >= today:
-                        errors["to_dt"] = "The To year must be before today."
-                    elif end < start:
-                        errors["to_dt"] = "The To year must not be before the From year."
-                else:
-                    if start >= today:
-                        errors["from_dt"] = "The From date must be before today."
-                    elif end >= today:
-                        errors["to_dt"] = "The To date must be before today."
-                    elif end <= start:
-                        errors["to_dt"] = "The To date must be later than the From date."
-        else:
-            fmt = None
-        attrs["date_format"], attrs["from_dt"], attrs["to_dt"] = fmt, start or None, end or None
-
-        years, months = value("exp_years"), value("exp_months")
-        if unchanged and start:
-            pass
-        elif start and end and not errors.keys() & {"from_dt", "to_dt", "date_format"}:
-            if fmt == "Y":
-                years = months = None
-            else:
-                total = months_between(start, end)
-                years, months = total // 12, total % 12
-        elif not start:
-            if years is None and months is None:
-                errors["exp_years"] = "Enter the From and To dates, or the experience in years and months."
-            if months is not None and not 0 <= months <= 11:
-                errors["exp_months"] = "Months can't be more than 11."
-            if years is not None and not 0 <= years <= 25:
-                errors["exp_years"] = "Years can't be more than 25."
-        attrs["exp_years"], attrs["exp_months"] = years, months
+        clean_experience(value, attrs, errors, inst)
 
         if not creating and "display_order" in attrs:
             count = FsPrvRigEx.objects.filter(fs_emp_id=inst.fs_emp_id).count()
@@ -166,8 +172,8 @@ class FsPrvRigExViewSet(BaseMasterViewSet):
         if allowed is not None:
             qs = qs.filter(fs_emp__fs_category_id__in=allowed)
         if self.request.query_params.get("ordering") == "-name":
-            return qs.order_by("-fs_emp__fs_emp_lname", "-fs_emp__fs_emp_fname", "-display_order")
-        return qs.order_by("fs_emp__fs_emp_lname", "fs_emp__fs_emp_fname", "fs_emp_id", "display_order")
+            return qs.order_by("-fs_emp__fs_emp_lname", "-fs_emp__fs_emp_fname", "-fs_emp_id", "-display_order", "-pk")
+        return qs.order_by("fs_emp__fs_emp_lname", "fs_emp__fs_emp_fname", "fs_emp_id", "display_order", "pk")
 
     def label_for(self, instance):
         return f"{instance.fs_emp} - {instance.rig_company_name}"

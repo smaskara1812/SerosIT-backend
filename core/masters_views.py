@@ -250,7 +250,7 @@ from .masters_serializers import (
     RigCertScheduleSerializer,
     MstActivitySerializer,
 )
-from .media_uploads import IMAGE_EXTENSIONS, media_url, next_sequence, save_media_file
+from .media_uploads import IMAGE_EXTENSIONS, RESUME_EXTENSIONS, media_url, next_sequence, resume_stem, save_media_file
 from .lookup_consumers import LOOKUP_CONSUMERS
 from .permissions import HasLookupAccess, HasMenuPermission, HasMenuPermissionOrLookup, get_user_access, holds_a_right_on
 
@@ -1873,6 +1873,11 @@ class MstFsEmployeeViewSet(BaseMasterViewSet):
 
     def get_queryset(self):
         qs = self._apply_filterable_fields(self._apply_active_filter(self.queryset))
+        resume = self.request.query_params.get("resume")
+        if resume == "missing":
+            qs = qs.exclude(dms_path_resume__startswith="fs_emp_resume/")
+        elif resume == "present":
+            qs = qs.filter(dms_path_resume__startswith="fs_emp_resume/")
         if self.request.query_params.get("ordering") == "-name":
             return qs.order_by("-fs_emp_lname", "-fs_emp_fname", "-pk")
         return qs.order_by("fs_emp_lname", "fs_emp_fname", "pk")
@@ -1915,6 +1920,33 @@ class MstFsEmployeeViewSet(BaseMasterViewSet):
         _audit.record_action(
             request, "update", self.entity_key, instance.pk, self.label_for(instance),
             {"fs_emp_photo_path": {"old": old or None, "new": new}}, target=instance,
+        )
+        return Response(self.get_serializer(instance).data)
+
+
+    @action(detail=True, methods=["post", "delete"], url_path="resume")
+    def upload_resume(self, request, pk=None):
+        """POST a resume (pdf, word, rtf or a picture, up to 10 MB) to set the employee's resume; DELETE clears it. Nothing is ever deleted from disk: every upload is kept as
+        fs_emp_resume/<name>_resume_<mmyy>.<ext>, and the history log records the old and the new file name."""
+        from django.utils import timezone
+
+        instance = self.get_object()
+        old = instance.dms_path_resume or ""
+        if request.method == "DELETE":
+            new = None
+        else:
+            f = request.FILES.get("file")
+            if not f:
+                return Response({"error": "file is required"}, status=400)
+            new, error = save_media_file(f, "fs_emp_resume", resume_stem(str(instance), "fs_emp_resume"), allowed_extensions=RESUME_EXTENSIONS, max_size_mb=10)
+            if error:
+                return Response({"error": error}, status=400)
+        instance.dms_path_resume = new
+        instance.mod_user_id, instance.mod_dt = self._current_user_id(request), timezone.now()
+        instance.save(update_fields=["dms_path_resume", "mod_user_id", "mod_dt"])
+        _audit.record_action(
+            request, "update", self.entity_key, instance.pk, self.label_for(instance),
+            {"dms_path_resume": {"old": old or None, "new": new}}, target=instance,
         )
         return Response(self.get_serializer(instance).data)
 

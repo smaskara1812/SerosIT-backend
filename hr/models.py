@@ -690,7 +690,8 @@ class FsVisa(models.Model):
     fs_visa_no = models.CharField(max_length=15)
     fs_visa_dt = models.DateField()
     fs_visa_valid_till = models.DateField()
-    location = models.ForeignKey("core.MstLocation", db_column="location_id", on_delete=models.PROTECT, related_name="+")
+    location = models.ForeignKey("core.MstLocation", db_column="location_id", on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    location_other = models.CharField(max_length=50, null=True, blank=True)  # a place typed in when it is not in the Location list
     cr_user_id = models.IntegerField()
     cr_dt = models.DateTimeField()
     mod_user_id = models.IntegerField(null=True, blank=True)

@@ -11,7 +11,7 @@ from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from core.models import MstCostCentre, MstCrewGrp, MstEmpType, MstFsCategory, MstRank, MstRig
+from core.models import MstCostCentre, MstCrewGrp, MstEmpType, MstFsCategory, MstLocation, MstQualification, MstRank, MstRig
 from core.permissions import HasMenuPermission
 from core.training_group import allowed_category_ids
 from hr import employee_transfer as et
@@ -114,6 +114,8 @@ class EmployeeViewSet(HrMasterViewSet):
             "rigs": pick(MstRig.objects.order_by("rig_name"), "rig_id", "rig_name"),
             "cost_centres": pick(MstCostCentre.objects.filter(cost_centre_active="Y").order_by("cost_centre_name"), "cost_centre_id", "cost_centre_name"),
             "crew_groups": et.crew_group_options(rig_id, doj),
+            "qualifications": pick(MstQualification.objects.order_by("qualification_name"), "qualification_id", "qualification_name"),
+            "locations": pick(MstLocation.objects.order_by("location_name"), "location_id", "location_name"),
         }
 
     @staticmethod
@@ -130,6 +132,8 @@ class EmployeeViewSet(HrMasterViewSet):
                 out[k] = date.fromisoformat(str(raw.get(k) or "")) if raw.get(k) else None
             except ValueError:
                 out[k] = None
+        for k in ("qualifications", "prev_experience"):  # lists of rows; absent = not entered here
+            out[k] = [r for r in raw[k] if isinstance(r, dict)] if isinstance(raw.get(k), list) else None
         out["confirm_ntbr"] = bool(raw.get("confirm_ntbr"))
         return out
 

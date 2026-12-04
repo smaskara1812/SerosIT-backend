@@ -2269,12 +2269,14 @@ class MstFsEmployeeSerializer(serializers.ModelSerializer):
     emp_type_name = serializers.CharField(source="emp_type.emp_type_name", read_only=True)
     rig_name = serializers.CharField(source="rig.rig_name", read_only=True, default="")
     photo_url = serializers.SerializerMethodField()
+    resume_url = serializers.SerializerMethodField()
+    resume_name = serializers.SerializerMethodField()
 
     class Meta:
         model = MstFsEmployee
         fields = "__all__"
         # the photo path is only ever set by the photo upload endpoint (guarded, named by the employee id), never typed in
-        read_only_fields = ["cr_user_id", "cr_dt", "mod_user_id", "mod_dt", "fs_emp_photo_path"]
+        read_only_fields = ["cr_user_id", "cr_dt", "mod_user_id", "mod_dt", "fs_emp_photo_path", "dms_path_resume"]
 
     def get_full_name(self, obj):
         return str(obj)
@@ -2284,6 +2286,17 @@ class MstFsEmployeeSerializer(serializers.ModelSerializer):
         whose file never came across shows no photo; the old text stays in the record)."""
         path = obj.fs_emp_photo_path
         if not path or not os.path.isfile(os.path.join(str(settings.MEDIA_ROOT), path.lstrip("/"))):
+            return None
+        return media_url(self.context.get("request"), path)
+
+    def get_resume_name(self, obj):
+        path = obj.dms_path_resume
+        return os.path.basename(path) if path and path.startswith("fs_emp_resume/") else None
+
+    def get_resume_url(self, obj):
+        """A signed link to the resume file, only when it is really in the media folder (the resume is only ever set by the resume upload or Make employee)."""
+        path = obj.dms_path_resume
+        if not path or not path.startswith("fs_emp_resume/") or not os.path.isfile(os.path.join(str(settings.MEDIA_ROOT), path)):
             return None
         return media_url(self.context.get("request"), path)
 
