@@ -702,6 +702,19 @@ class FsVisa(models.Model):
 
 
 
+class FsEmpExitDtl(models.Model):
+    """Why an employee left (legacy Fs_Emp_Exit_Dtl): one row per leaver. Feeds the Employee Dashboard's Exit Analysis."""
+
+    fs_emp = models.OneToOneField("core.MstFsEmployee", db_column="fs_emp_id", primary_key=True, on_delete=models.PROTECT, related_name="+")
+    leaving_reason = models.ForeignKey("core.MstLeavingReason", db_column="leaving_reason_id", on_delete=models.PROTECT, related_name="+")
+    leaving_reason_dtl = models.ForeignKey("core.MstLeavingReasonDtl", db_column="leaving_reason_dtl_id", on_delete=models.PROTECT, related_name="+")
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+
+    class Meta:
+        db_table = "hr_fs_emp_exit_dtl"
+
+
 class MstFsKinDtl(models.Model):
     """Next of kin of an employee (legacy Mst_Fs_Kin_Dtl)."""
 

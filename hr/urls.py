@@ -1,9 +1,10 @@
 """HR routes, served under /api/hr/. Register every HR viewset on this router; the structure check
 (scripts/check_project_structure.py) requests each route without signing in and fails if one answers anything but 401/403."""
 
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from hr.views import applicants, candidates, certificates, employee_records, employees, evaluations, invites, offer_letter_print, offer_letters, prv_rig_exp, qualifications, relations, visas
+from hr.views import applicants, candidates, certificates, employee_dashboard, employee_records, employees, evaluations, invites, offer_letter_print, offer_letters, prv_rig_exp, qualifications, relations, visas
 
 router = DefaultRouter()
 router.register("candidate-interviews", candidates.CandidateInterviewViewSet, basename="hr-candidate-interview")
@@ -24,4 +25,10 @@ router.register("candidate-trainings", candidates.CandidateTrainingViewSet, base
 router.register("candidate-experiences", candidates.CandidateExperienceViewSet, basename="hr-candidate-experience")
 router.register("candidate-competencies", candidates.CandidateCompetencyViewSet, basename="hr-candidate-competency")
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("employee-dashboard/options/", employee_dashboard.EmployeeDashboardOptionsView.as_view()),
+    path("employee-dashboard/overview/", employee_dashboard.EmployeeDashboardOverviewView.as_view()),
+    path("employee-dashboard/report/", employee_dashboard.EmployeeDashboardReportView.as_view()),
+    path("employee-dashboard/people/", employee_dashboard.EmployeeDashboardPeopleView.as_view()),
+    path("employee-dashboard/export/", employee_dashboard.EmployeeDashboardExportView.as_view()),
+] + router.urls

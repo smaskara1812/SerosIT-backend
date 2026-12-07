@@ -4721,7 +4721,7 @@ class Notice(models.Model):
     to every signed-in user between starts_at and ends_at (naive IST like every other datetime here). The end is
     required, so a notice can never sit there for ever."""
 
-    KIND_CHOICES = [("I", "Info"), ("A", "Important"), ("S", "Safety"), ("C", "Celebration")]
+    KIND_CHOICES = [("I", "Info"), ("A", "Important"), ("S", "Safety"), ("C", "Celebration"), ("N", "What's new")]
 
     notice_id = models.AutoField(primary_key=True)
     title = models.CharField(max_length=80)
@@ -4746,6 +4746,22 @@ class Notice(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class NoticeAudience(models.Model):
+    """Who a notice is for. A notice with no rows here is for everyone; with rows, a person gets it when they match ANY row:
+    aud_type U = one user (ref_value is the user id), R = users mapped to a rig right now (rig id), P = users who hold a page's View right (menu key)."""
+
+    TYPE_CHOICES = [("U", "User"), ("R", "Rig"), ("P", "Page right")]
+
+    notice_audience_id = models.AutoField(primary_key=True)
+    notice = models.ForeignKey(Notice, db_column="notice_id", on_delete=models.CASCADE, related_name="audience_rows")
+    aud_type = models.CharField(max_length=1, choices=TYPE_CHOICES)
+    ref_value = models.CharField(max_length=60)
+
+    class Meta:
+        db_table = "notice_audience"
+        unique_together = [("notice", "aud_type", "ref_value")]
 
 
 class BannerEvent(models.Model):

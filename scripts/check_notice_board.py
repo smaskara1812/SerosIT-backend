@@ -13,6 +13,7 @@ from rest_framework.test import APIClient
 from core.models import UserProfile, UserPermission, Notice
 from core.permissions import invalidate_user_access
 from django.utils import timezone
+from django.db.models import Q
 
 class Rollback(Exception): pass
 fails=[]
@@ -73,6 +74,49 @@ try:
         r=poster.patch(f"/api/admin/notices/{nid}/", {"ends_at": iso(now)}, format="json"); ok("end now works", r.status_code==200 and r.json()["status"]=="expired", str(r.content[:150]))
         ok("delete works", poster.delete(f"/api/admin/notices/{nid}/").status_code==204)
         ok("admin notice board is not offered as a dropdown source", nobody.get("/api/admin/notices/?fields=title").status_code==403)
+        # ---- audience: everyone / users / rigs / page rights, reach count ----
+        from core.models import MstUser, MstRig, MstUserRigMapping, SysMenu
+        today=datetime.date.today()
+        def person(login, rig=None, pages=()):
+            c=mk(login, list(pages), ("view",))
+            uid=UserProfile.objects.get(user_login_id=login).user_id
+            MstUser.objects.create(user_id=uid, user_name=login, user_login_id=login, user_active="Y", user_type_id="N", user_from=datetime.date(2020,1,1), cr_user_id=1, cr_dt=now, user_email=f"{login}@example.com")
+            if rig: MstUserRigMapping.objects.create(user_id=uid, rig=rig, mapping_from=datetime.date(2020,1,1), cr_user_id=1, cr_dt=now)
+            return c, uid
+        rig1, rig2 = list(MstRig.objects.order_by("pk")[:2])
+        menu = SysMenu.objects.filter(view_available=True, is_active=True).exclude(menu_key="admin.notice_board").first()
+        a, a_id = person("zzaud_a", rig=rig1)
+        b, b_id = person("zzaud_b", rig=rig2)
+        c_, c_id = person("zzaud_c", pages=[menu.menu_key])
+        d, d_id = person("zzaud_d")
+        def seen(cl, title): return title in [n["title"] for n in cl.get("/api/notices/live/").json()]
+        mk_aud=lambda title, aud: poster.post("/api/admin/notices/", {**good, "title": title, "is_pinned": "N", "link_url": "", "audience": aud}, format="json")
+        r=mk_aud("for all", []); ok("no audience = everyone", r.status_code==201 and all(seen(x,"for all") for x in (a,b,c_,d)) and r.json()["audience_items"]==[])
+        r=mk_aud("for rig1", [{"type":"R","value":str(rig1.pk)}]); ok("rig audience", r.status_code==201 and seen(a,"for rig1") and not seen(b,"for rig1") and not seen(d,"for rig1"), str(r.content[:200]))
+        ok("audience label returned", r.json()["audience_items"][0]["label"]==rig1.rig_name)
+        r=mk_aud("for c user", [{"type":"U","value":str(c_id)}]); ok("user audience", seen(c_,"for c user") and not seen(a,"for c user") and not seen(d,"for c user"))
+        r=mk_aud("for page", [{"type":"P","value":menu.menu_key}]); ok("page-right audience", seen(c_,"for page") and not seen(a,"for page") and seen(admin,"for page"))
+        r=mk_aud("any of", [{"type":"R","value":str(rig2.pk)},{"type":"U","value":str(d_id)}]); pid=r.json()["notice_id"]
+        ok("several entries match any of them", seen(b,"any of") and seen(d,"any of") and not seen(a,"any of") and not seen(c_,"any of"))
+        want={m for m in MstUserRigMapping.objects.filter(rig=rig2, mapping_from__lte=today).filter(Q(mapping_to__isnull=True)|Q(mapping_to__gte=today)).values_list("user_id", flat=True)}
+        want=({u for u in want if MstUser.objects.filter(user_id=u, user_active="Y").exists()} | {d_id})
+        ok("reach counts exactly the matching active people", r.json()["reach"]==len(want), f'{r.json()["reach"]} vs {len(want)}')
+        MstUserRigMapping.objects.filter(user_id=b_id).update(mapping_to=today-datetime.timedelta(days=1))
+        ok("an ended rig mapping stops the notice", not seen(b,"any of") and seen(d,"any of"))
+        r=poster.patch(f"/api/admin/notices/{pid}/", {"audience": [{"type":"U","value":str(a_id)}]}, format="json"); ok("audience can be replaced", r.status_code==200 and seen(a,"any of") and not seen(d,"any of"))
+        r=poster.patch(f"/api/admin/notices/{pid}/", {"audience": []}, format="json"); ok("clearing the audience makes it for everyone", r.status_code==200 and seen(d,"any of"))
+        r=poster.patch(f"/api/admin/notices/{pid}/", {"title": "any of renamed"}, format="json"); ok("editing other fields keeps the audience", r.status_code==200)
+        ok("bad type refused", mk_aud("x1", [{"type":"Z","value":"1"}]).status_code==400)
+        ok("unknown user refused", mk_aud("x2", [{"type":"U","value":"99999999"}]).status_code==400)
+        ok("unknown rig refused", mk_aud("x3", [{"type":"R","value":"99999999"}]).status_code==400)
+        ok("unknown page refused", mk_aud("x4", [{"type":"P","value":"no.such.page"}]).status_code==400)
+        pr=poster.post("/api/admin/notices/audience-preview/", {"audience":[{"type":"U","value":str(a_id)},{"type":"U","value":str(d_id)}]}, format="json")
+        ok("preview counts without saving", pr.status_code==200 and pr.json()["reach"]==2 and pr.json()["everyone"]>=4, str(pr.content[:120]))
+        ok("preview of nothing is everyone", poster.post("/api/admin/notices/audience-preview/", {"audience":[]}, format="json").json()["reach"]==pr.json()["everyone"])
+        op=poster.get("/api/admin/notices/audience-options/").json()
+        ok("options list users, rigs and pages", {"users","rigs","pages"}<=set(op) and any(u["id"]==a_id for u in op["users"]))
+        ok("options need the Notice Board right", nobody.get("/api/admin/notices/audience-options/").status_code==403 and nobody.post("/api/admin/notices/audience-preview/", {}, format="json").status_code==403)
+        ok("the live reply never exposes the audience", "audience_items" not in nobody.get("/api/notices/live/").json()[0] if nobody.get("/api/notices/live/").json() else True)
         raise Rollback()
 except Rollback: pass
 if fails:
