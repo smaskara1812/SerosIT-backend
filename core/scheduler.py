@@ -80,6 +80,15 @@ def tick(now=None, owner=None, source="service"):
         except Exception as exc:
             log.exception("closing stale offer letters failed")
             errors.append(f"offer_letters_auto_close: {type(exc).__name__}: {exc}")
+        try:  # housekeeping that is not a mail: users whose planned leaving date has passed become Inactive (core/user_expiry.py)
+            from . import user_expiry
+
+            gone = user_expiry.expire_leavers(now.date())
+            if gone["deactivated"]:
+                summary["users_planned_leavers"] = gone
+        except Exception as exc:
+            log.exception("switching planned leavers to inactive failed")
+            errors.append(f"users_planned_leavers: {type(exc).__name__}: {exc}")
         msg = ("Errors: " + "; ".join(errors)) if errors else "OK"
         SchedHeartbeat.objects.filter(pk=1).update(last_tick_at=now, last_tick_ok=not errors, last_message=msg[:300], **({"last_manual_tick_at": now} if source == "manual" else {"last_service_tick_at": now, "last_alive_at": now}))
         log.info("scheduler run finished in %.1fs (%s)", time.monotonic() - started, msg)

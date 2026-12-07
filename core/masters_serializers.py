@@ -91,6 +91,7 @@ from .models import (
     CompanyToLocationMapping,
     RigSiteMapping,
     RigCrewException,
+    MstCrewGrp,
     CrewScheduleException,
     MstOperator,
     MstPartsOfBody,
@@ -1244,6 +1245,50 @@ class RigSiteMappingSerializer(serializers.ModelSerializer):
 
     def get_display_name(self, obj):
         return f"{obj.rig.rig_name} — {obj.company.company_name}"
+
+
+class MstCrewGrpSerializer(serializers.ModelSerializer):
+    """Rig Crew Groups (legacy Mst_Crew_Grp). The name and the rig are fixed once the group exists; the hitch (days of a rotation) can change."""
+
+    rig_name = serializers.CharField(source="rig.rig_name", read_only=True, default="")
+    display_name = serializers.SerializerMethodField()
+    member_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = MstCrewGrp
+        fields = ["crew_grp_id", "crew_grp_name", "rig", "rig_name", "hitch", "member_count", "display_name", "cr_user_id", "cr_dt", "mod_user_id", "mod_dt"]
+        read_only_fields = ["cr_user_id", "cr_dt", "mod_user_id", "mod_dt"]
+        validators = []  # the rig + name rule is checked in validate() with a message that names the rig
+
+    def get_display_name(self, obj):
+        return f"{obj.rig.rig_name} · {obj.crew_grp_name}"
+
+    def validate(self, attrs):
+        errors = {}
+        if self.instance is not None:
+            # Legacy locks both on edit: a group's name and rig are what people and rotations point at.
+            if "crew_grp_name" in attrs and str(attrs["crew_grp_name"]).strip().upper() != self.instance.crew_grp_name.upper():
+                errors["crew_grp_name"] = "The group name can't be changed once the group exists."
+            if "rig" in attrs and attrs["rig"].pk != self.instance.rig_id:
+                errors["rig"] = "The rig can't be changed once the group exists."
+        else:
+            name = (attrs.get("crew_grp_name") or "").strip().upper()
+            if not name:
+                errors["crew_grp_name"] = "Enter the Crew Group Name."
+            elif not re.fullmatch(r"[A-Z0-9]{1,3}", name):
+                errors["crew_grp_name"] = "The Crew Group Name can have only letters and digits, up to 3 characters."
+            else:
+                attrs["crew_grp_name"] = name
+                rig = attrs.get("rig")
+                if rig and MstCrewGrp.objects.filter(rig=rig, crew_grp_name=name).exists():
+                    errors["crew_grp_name"] = f"{rig.rig_name} already has a crew group {name}."
+        if "hitch" in attrs:
+            hitch = attrs["hitch"]
+            if hitch is None or hitch < 1 or hitch > 99:
+                errors["hitch"] = "The Hitch must be a whole number from 1 to 99."
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
 
 
 class RigCrewExceptionSerializer(serializers.ModelSerializer):

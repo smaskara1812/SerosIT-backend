@@ -65,6 +65,7 @@ from .models import (
     CompanyToLocationMapping,
     RigSiteMapping,
     RigCrewException,
+    MstCrewGrp,
     CrewScheduleException,
     MstOperator,
     MstPartsOfBody,
@@ -202,6 +203,7 @@ from .masters_serializers import (
     CompanyToLocationMappingSerializer,
     RigSiteMappingSerializer,
     RigCrewExceptionSerializer,
+    MstCrewGrpSerializer,
     CrewScheduleExceptionSerializer,
     MstOperatorSerializer,
     MstPartsOfBodySerializer,
@@ -2206,6 +2208,45 @@ class RigSiteMappingViewSet(BaseMasterViewSet):
 
     def label_for(self, instance):
         return f"{instance.rig.rig_name} — {instance.company.company_name}"
+
+
+class MstCrewGrpViewSet(BaseMasterViewSet):
+    """Rig Crew Groups (legacy Mst_Crew_Grp). No delete, as in legacy: people and crew-change rotations point at a group."""
+
+    queryset = MstCrewGrp.objects.select_related("rig").all()
+    serializer_class = MstCrewGrpSerializer
+    entity_key = "masters.crew_groups"
+    name_field = "crew_grp_name"
+    filterable_fields = ["hitch"]
+    search_fields = ["crew_grp_name", "rig__rig_name"]
+
+    def get_queryset(self):
+        from django.db.models import Count, OuterRef, Subquery
+        from django.utils import timezone
+
+        from hr.models import CrewGrpDtl
+
+        today = timezone.now().date()
+        members = (
+            CrewGrpDtl.objects.filter(crew_grp_id=OuterRef("pk"), crew_grp_from__lte=today)
+            .filter(Q(crew_grp_to__isnull=True) | Q(crew_grp_to__gte=today))
+            .order_by()
+            .values("crew_grp_id")
+            .annotate(n=Count("pk"))
+            .values("n")
+        )
+        qs = self._apply_filterable_fields(self.queryset).annotate(member_count=Coalesce(Subquery(members), 0))
+        rig = self.request.query_params.get("rig")
+        if rig and rig.isdigit():
+            qs = qs.filter(rig_id=rig)
+        ordering = self.request.query_params.get("ordering")
+        return qs.order_by("-rig__rig_name" if ordering == "-name" else "rig__rig_name", "crew_grp_name")
+
+    def label_for(self, instance):
+        return f"{instance.rig.rig_name} · {instance.crew_grp_name}"
+
+    def destroy(self, request, *args, **kwargs):
+        return Response({"error": "A crew group can't be deleted: people and crew-change rotations refer to it."}, status=400)
 
 
 class RigCrewExceptionViewSet(BaseMasterViewSet):

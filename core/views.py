@@ -950,6 +950,11 @@ def admin_user_management_update_api(request, user_id):
     except MstUser.DoesNotExist:
         return Response({"error": "User not found"}, status=404)
 
+    # One convention: the Active flag is the truth. An active user may carry a leaving date only in the future (or today): a planned leaver, switched
+    # to Inactive by the scheduler once that last day has passed (core/user_expiry.py). A date already past means "Make inactive" instead.
+    if user_to and u.user_active == "Y" and user_to != str(u.user_to or "")[:10] and user_to < str(dj_timezone.now().date()):
+        return Response({"error": "That date has already passed. To end this user's access now, use Make inactive; for a planned leaving date, choose today or a later day."}, status=400)
+
     # An email must be a real address and a date's year a sensible one, judged when new or changed so an old user stays editable.
     if email and email != (u.user_email or "") and not is_valid_email(email):
         return Response({"error": EMAIL_MESSAGE}, status=400)
@@ -1070,6 +1075,8 @@ def admin_user_management_create_api(request):
 
     if not login_id or not name:
         return Response({"error": "login_id and name are required"}, status=400)
+    if user_to:
+        return Response({"error": "A new user is active, so there is no leaving date. Make them Inactive later to set one."}, status=400)
     if user_type not in ("E", "N"):
         user_type = "E"
 
@@ -1170,19 +1177,31 @@ def admin_user_management_toggle_active_api(request, user_id):
         u = MstUser.objects.get(user_id=user_id)
     except MstUser.DoesNotExist:
         return Response({"error": "User not found"}, status=404)
+    # One convention: the Active flag is the truth and the leaving date follows it. Making a user inactive stamps today as the leaving date
+    # (unless a date on or before today is already there; the admin can then correct it to the real last day); making them active again clears it.
     was_active = u.user_active == "Y"
+    old_to = u.user_to
+    today = dj_timezone.now().date()
     u.user_active = "N" if was_active else "Y"
+    if was_active:
+        if not u.user_to or u.user_to > today:
+            u.user_to = today
+    else:
+        u.user_to = None
     u.save()
+    changes = {"user_active": {"old": was_active, "new": not was_active}}
+    if old_to != u.user_to:
+        changes["user_to"] = {"old": str(old_to) if old_to else None, "new": str(u.user_to) if u.user_to else None}
     _audit.record_action(
         request,
         "deactivate" if was_active else "update",
         "admin.user_management",
         u.user_id,
         u.user_login_id,
-        {"user_active": {"old": was_active, "new": not was_active}},
+        changes,
         target=u,
     )
-    return Response({"success": True, "active": u.user_active == "Y"})
+    return Response({"success": True, "active": u.user_active == "Y", "user_to": u.user_to.strftime("%Y-%m-%d") if u.user_to else ""})
 
 
 @api_view(["GET"])

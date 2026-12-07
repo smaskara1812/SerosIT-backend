@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from .notice_board import NoticeViewSet, live_notices_api
+from .birthday_greeting import claim_birthday_greeting
 from .banner_assets import asset_detail_api, asset_file_api, assets_api
 from . import sero_look, birthday_views, holiday_views, mail_summary_views, report_mail_views, scheduled_mails_views
 from .banner_events import BannerEventViewSet, active_banner_api
@@ -251,6 +252,7 @@ router.register(
 router.register(
     "masters/rig-site-mapping", masters_views.RigSiteMappingViewSet, basename="rig-site-mapping"
 )
+router.register("masters/crew-groups", masters_views.MstCrewGrpViewSet, basename="crew-group")
 router.register(
     "masters/rig-crew-exceptions", masters_views.RigCrewExceptionViewSet, basename="rig-crew-exception"
 )
@@ -568,6 +570,7 @@ urlpatterns = [
     path("admin/audit/<int:entry_id>/revert/preview/", views.admin_audit_revert_preview_api, name="admin_audit_revert_preview"),
     path("admin/audit/<int:entry_id>/revert/", views.admin_audit_revert_api, name="admin_audit_revert"),
     path("notices/live/", live_notices_api, name="notices_live"),
+    path("birthday-greeting/claim/", claim_birthday_greeting, name="birthday_greeting_claim"),
     path("banner/active/", active_banner_api, name="banner_active"),
     path("sero/outfits/", sero_look.outfits_api, name="sero_outfits"),
     path("sero/outfits/<int:outfit_id>/", sero_look.outfit_detail_api, name="sero_outfit_detail"),

@@ -4764,6 +4764,20 @@ class NoticeAudience(models.Model):
         unique_together = [("notice", "aud_type", "ref_value")]
 
 
+class UserBirthdayGreeting(models.Model):
+    """Which people have already been shown the birthday celebration, and for which year: one row per person per year, so it plays once on the
+    birthday and never again that year, on any device. The unique pair is what makes two sign-ins at the same moment show it only once."""
+
+    greeting_id = models.AutoField(primary_key=True)
+    user_id = models.IntegerField(db_index=True)  # Mst_User.user_id
+    greeting_year = models.IntegerField()
+    shown_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "user_birthday_greeting"
+        unique_together = [("user_id", "greeting_year")]
+
+
 class BannerEvent(models.Model):
     """A custom look for the home page banner on chosen days (Admin > Banner Events). `design` is a small JSON document
     (colours, words, layout, pattern, contour lines) validated by core/banner_events.py and drawn by the frontend; it is
@@ -5272,6 +5286,7 @@ class MstCrewGrp(models.Model):
 
     class Meta:
         db_table = "mst_crew_grp"
+        constraints = [models.UniqueConstraint(fields=["rig", "crew_grp_name"], name="uq_mst_crew_grp_rig_name")]
 
     def __str__(self):
         return f"{self.crew_grp_name} ({self.rig})"

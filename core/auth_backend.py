@@ -1,4 +1,5 @@
 import base64
+import datetime
 import logging
 
 import requests
@@ -83,7 +84,9 @@ class SerosAuthBackend:
         if mst is None:
             return None  # not in Mst_User → try ModelBackend
 
-        is_active = mst.user_active == "Y"
+        # Active means the flag is Y and the leaving date (the last day) has not passed: a planned leaver stops signing in the day after, even before the
+        # scheduler has switched the flag (core/user_expiry.py).
+        is_active = mst.user_active == "Y" and not (mst.user_to and mst.user_to < datetime.date.today())
 
         if is_active:
             local = _check_local_password(mst, password)

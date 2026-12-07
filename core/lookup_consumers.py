@@ -336,6 +336,7 @@ LOOKUP_CONSUMERS = {
         "hr.fs_offer_letters",
         "hr.fs_prv_rig_exp",
         "masters.cost_centres",
+        "masters.crew_groups",
         "masters.fs_emp_cur_status",
         "masters.fs_employees",
         "masters.ilm_rate_terms",
