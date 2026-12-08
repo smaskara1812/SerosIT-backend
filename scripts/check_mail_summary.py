@@ -161,7 +161,7 @@ try:
         log_row("drilling_report.approve", "Report 12 approved", success=False, err="Connection refused\nsecond line", when=DT(2030, 1, 10, 11, 0, 0))
         log_row("auto.birthday.test", "Test birthday", when=DT(2030, 1, 10, 12, 0, 0), fallback=True)
         log_row("", "A mail with no type", when=DT(2030, 1, 10, 13, 0, 0))
-        log_row("auto.mail_summary", "[SerosIT] Daily mail summary, 9 Jan", when=DT(2030, 1, 10, 14, 0, 0))  # the summary itself: left out
+        log_row("auto.mail_summary", "[SerosIS] Daily mail summary, 9 Jan", when=DT(2030, 1, 10, 14, 0, 0))  # the summary itself: left out
         for who in ("SOSIL", "SEPL", "SK Drilling", "Axom Rhino"):
             log_row("auto.drilling_info_status", f"Drilling Info Status - {who}", when=DT(2030, 1, 10, 15, 0, 0), frm="alerts@seros.test")
         built = mail_summary.build(DT(2030, 1, 9, 22, 0, 5), NOW, True)

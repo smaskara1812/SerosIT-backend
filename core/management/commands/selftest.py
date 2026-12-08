@@ -596,7 +596,7 @@ class Command(BaseCommand):
 
         path = f"selftest_report_{started:%Y%m%d_%H%M%S}.txt"
         with open(path, "w", encoding="utf-8") as f:
-            f.write(f"SerosIT self test - {started:%Y-%m-%d %H:%M:%S}\nDatabase: {connection.vendor} / {connection.settings_dict['NAME']}\n")
+            f.write(f"SerosIS self test - {started:%Y-%m-%d %H:%M:%S}\nDatabase: {connection.vendor} / {connection.settings_dict['NAME']}\n")
             f.write(f"Checked {len(self.results)}; warnings {len(warns)}; failures {len(fails)}\n")
             if revert:
                 f.write(

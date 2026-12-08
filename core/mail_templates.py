@@ -60,7 +60,7 @@ def drilling_report_mail(instance, actor, event_type):
   <table style="border-collapse:collapse;margin:0 auto;">{rows_html}</table>
   <p style="text-align:center;color:#666;font-size:12px;margin-top:24px;">
     * <strong>This is an automated mail. Please do not reply.</strong><br>
-    This message was sent automatically by SerosIT.
+    This message was sent automatically by SerosIS.
   </p>
 </div>"""
     return subject, body
@@ -97,7 +97,7 @@ def incident_created_mail(instance):
   <table style="border-collapse:collapse;margin:0 auto;">{rows_html}</table>
   <p style="text-align:center;color:#666;font-size:12px;margin-top:24px;">
     * <strong>This is an automated mail. Please do not reply.</strong><br>
-    This message was sent automatically by SerosIT.
+    This message was sent automatically by SerosIS.
   </p>
 </div>"""
     return subject, body

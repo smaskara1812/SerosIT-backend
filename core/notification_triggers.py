@@ -48,6 +48,7 @@ TRIGGER_POINTS = {
             "send_rig_performance_mail": "Send Rig Performance mail",
             "send_drilling_info_not_entered_mail": "Send Drilling Info: Daily Not Entered mail",
             "send_drilling_info_status_mail": "Send Drilling Info Status mail",
+            "send_hazard_not_entered_mail": "Send Hazard Card Not Entered mail",
         },
     ),
 }

@@ -168,7 +168,7 @@ def smtp_check(now=None):
 # ── the watchdog: events and e-mails ─────────────────────────────────────────────────────────────────────────────────────────────
 
 ADVICE = {
-    "service_down": "Start the SerosIT scheduler service on the server. Mails due meanwhile go out when it starts; mails for days that have passed are marked Missed on Admin > Scheduled Mails.",
+    "service_down": "Start the SerosIS scheduler service on the server. Mails due meanwhile go out when it starts; mails for days that have passed are marked Missed on Admin > Scheduled Mails.",
     "overdue": "Open Admin > Scheduled Mails: the mails that are overdue are listed under Today. Check the scheduler service and the automation's trigger, alert and recipients.",
     "smtp_down": "Check the mail server and the network between it and this server. Automatic mails cannot be sent until it can be reached; they are retried at the next hourly runs.",
 }
@@ -205,12 +205,12 @@ def sync_events(now, problems, alerts=None):
             hb = SchedHeartbeat.objects.filter(pk=1).first()
             if hb and hb.service_host:
                 rows.append(("Server", hb.service_host))
-            if _mail(f"[SerosIT] Scheduler problem: {p['title']}", rows, ADVICE[kind]):
+            if _mail(f"[SerosIS] Scheduler problem: {p['title']}", rows, ADVICE[kind]):
                 SchedHealthEvent.objects.filter(pk=ev.pk).update(alerted_at=now)
                 done.append(("alert mailed", kind))
         elif alerts and settings.SCHEDULER_HEALTH_REMINDER_HOURS > 0 and ev.alerted_at and now - (ev.reminder_at or ev.alerted_at) >= reminder:
             rows = [("Still a problem", p["title"]), ("Since", f"{ev.started_at:%d %b %Y %H:%M}"), ("For", _duration(ev.started_at, now)), ("Details", p["detail"])]
-            if _mail(f"[SerosIT] Scheduler problem continues: {p['title']}", rows, ADVICE[kind]):
+            if _mail(f"[SerosIS] Scheduler problem continues: {p['title']}", rows, ADVICE[kind]):
                 SchedHealthEvent.objects.filter(pk=ev.pk).update(reminder_at=now)
                 done.append(("reminder mailed", kind))
     for kind, ev in open_events.items():
@@ -220,7 +220,7 @@ def sync_events(now, problems, alerts=None):
         done.append(("closed", kind))
         if alerts and ev.alerted_at and kind in ("service_down", "smtp_down") and ev.recovery_alerted_at is None:
             what = "The scheduler service is running again" if kind == "service_down" else "The mail server can be reached again"
-            if _mail(f"[SerosIT] {what}", [("Was", ev.detail or kind), ("Down for", _duration(ev.started_at, now))], "No action is needed."):
+            if _mail(f"[SerosIS] {what}", [("Was", ev.detail or kind), ("Down for", _duration(ev.started_at, now))], "No action is needed."):
                 SchedHealthEvent.objects.filter(pk=ev.pk).update(recovery_alerted_at=now)
                 done.append(("recovery mailed", kind))
     return done

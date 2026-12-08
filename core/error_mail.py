@@ -54,7 +54,7 @@ def notify_item_failed(job_name, item, now):
         SchedItem.objects.filter(pk=item.pk).update(error_mailed_at=now)
         return False
     sent = _send(
-        f"[SerosIT] {job_name} failed: {item.label}",
+        f"[SerosIS] {job_name} failed: {item.label}",
         [("Automation", job_name), ("Mail", item.label), ("Date", item.send_date), ("Tries", item.attempts), ("Reason", item.last_error or "unknown")],
         "It will not be tried again by itself. Open Admin > Scheduled Mails to see it, fix the cause, and use Send now.",
     )
@@ -69,7 +69,7 @@ def notify_job_failed(job_key, job_name, error, now):
     if row and row.last_error_mail_at and now - row.last_error_mail_at < datetime.timedelta(hours=24):
         return False
     sent = _send(
-        f"[SerosIT] {job_name} could not run",
+        f"[SerosIS] {job_name} could not run",
         [("Automation", job_name), ("Time", f"{now:%d %b %Y %H:%M}"), ("Reason", error)],
         "A run of this automation raised an error. Nothing was sent for it in this run. See the scheduler logs (automation_errors) for the details.",
     )

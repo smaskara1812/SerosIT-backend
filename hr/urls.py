@@ -4,7 +4,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from hr.views import applicants, candidates, certificates, employee_dashboard, employee_records, employees, evaluations, invites, offer_letter_print, offer_letters, prv_rig_exp, qualifications, relations, visas
+from hr.views import applicants, candidates, certificates, crew_mapping, crew_roster, crew_rotation, crew_shift_schedule, employee_dashboard, employee_records, employees, evaluations, invites, key_personnel, offer_letter_print, offer_letters, prv_rig_exp, qualifications, relations, visas
 
 router = DefaultRouter()
 router.register("candidate-interviews", candidates.CandidateInterviewViewSet, basename="hr-candidate-interview")
@@ -18,6 +18,11 @@ router.register("fs-employee-status", employee_records.EmployeeStatusViewSet, ba
 router.register("fs-certificates", certificates.FsCertificatesViewSet, basename="hr-fs-certificate")
 router.register("fs-prv-rig-exp", prv_rig_exp.FsPrvRigExViewSet, basename="hr-fs-prv-rig-exp")
 router.register("fs-qualifications", qualifications.FsQualificationViewSet, basename="hr-fs-qualification")
+router.register("key-personnel", key_personnel.KeyPersonnelViewSet, basename="hr-key-personnel")
+router.register("crew-mapping", crew_mapping.CrewMappingViewSet, basename="hr-crew-mapping")
+router.register("crew-roster", crew_roster.CrewRosterViewSet, basename="hr-crew-roster")
+router.register("crew-shift-schedule", crew_shift_schedule.CrewShiftScheduleViewSet, basename="hr-crew-shift-schedule")
+router.register("crew-rotations", crew_rotation.CrewRotationViewSet, basename="hr-crew-rotation")
 router.register("fs-visas", visas.FsVisaViewSet, basename="hr-fs-visa")
 router.register("fs-relations", relations.FsRelationDtlViewSet, basename="hr-fs-relation")
 router.register("fs-offer-letter-print", offer_letter_print.OfferLetterPrintViewSet, basename="hr-fs-offer-letter-print")

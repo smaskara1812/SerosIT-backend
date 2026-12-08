@@ -130,7 +130,7 @@ def build(start, end, grouped, test=False):
         headline = f"{total} mail{'s' if total != 1 else ''} sent between {_fmt_time(start, True)} and {_fmt_time(end, True)}: {total - failed} sent" + (f", {failed} failed." if failed else ", none failed.")
     else:
         headline = f"No mail was sent between {_fmt_time(start, True)} and {_fmt_time(end, True)}."
-    subject = f"[SerosIT] Daily mail summary, {day}: " + (f"{total} mail{'s' if total != 1 else ''}" + (f", {failed} failed" if failed else "") if total else "no mail sent")
+    subject = f"[SerosIS] Daily mail summary, {day}: " + (f"{total} mail{'s' if total != 1 else ''}" + (f", {failed} failed" if failed else "") if total else "no mail sent")
     if test:
         subject = "[Test] " + subject
 

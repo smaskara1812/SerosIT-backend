@@ -758,3 +758,24 @@ class FsCertificates(models.Model):
     class Meta:
         db_table = "hr_fs_certificates"
 
+
+
+class KeyPersonnelSchedule(models.Model):
+    """One on-rig period (on sign to off sign) of a key person on a rig. NEW table, not in legacy: the key personnel schedules were kept in Excel
+    (EE01 Key Personnel Schedule, the Senior Crew sheet of EE-05): each person has a schedule of his own (21 days on and 21 off, some longer) that
+    does not follow the crew group rotation. The designation is the title as the sheet shows it (Toolpusher, Night Toolpusher, ...)."""
+
+    key_personnel_schedule_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    rig = models.ForeignKey("core.MstRig", db_column="rig_id", on_delete=models.PROTECT, related_name="+")
+    designation = models.CharField(max_length=60)
+    on_dt = models.DateField()
+    off_dt = models.DateField()
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_key_personnel_schedule"
+        indexes = [models.Index(fields=["rig", "on_dt"], name="hr_kps_rig_on")]

@@ -84,7 +84,7 @@ def main():
     parser.add_argument("--tls", action="store_true", help="Issue STARTTLS before sending (default: off, matching current .env — this relay is configured with no TLS/SSL)")
     parser.add_argument("--from", dest="mail_from", help="From address. Required for --mode noauth/auth-spoof; defaults to the service account's own address for --mode auth.")
     parser.add_argument("--to", dest="mail_to", required=True, help="Recipient address — send this to yourself so you can check the inbox / headers.")
-    parser.add_argument("--subject", default="SerosIT SMTP relay test", help="Email subject")
+    parser.add_argument("--subject", default="SerosIS SMTP relay test", help="Email subject")
     parser.add_argument("--body", default="This is a test message from scripts/test_smtp_relay.py.", help="Email body text")
     parser.add_argument("--auth-user", default=DEFAULT_SERVICE_USER, help=f"Service account username (default: {DEFAULT_SERVICE_USER})")
     parser.add_argument("--auth-password", default=DEFAULT_SERVICE_PASSWORD, help="Service account password (default: the Oilfield Services row's own password)")

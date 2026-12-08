@@ -240,18 +240,18 @@ try:
         ok("the error mail could not go (the default account is down too): it is logged, the item is not marked, nothing breaks", it.error_mailed_at is None)
         down.discard("smtp.default.test")
         JOB.process(NOW + datetime.timedelta(hours=3))
-        errs = [x for x in sent if x["subject"].startswith("[SerosIT] HAZ ID Register failed")]
+        errs = [x for x in sent if x["subject"].startswith("[SerosIS] HAZ ID Register failed")]
         ok("the next run sends the error mail, once, to SCHEDULER_ERROR_MAIL_TO, with the reason", len(errs) == 1 and errs[0]["to"] == ["it@example.test"] and "HAZ ID Register · 27 Oct 2026" in errs[0]["html"] and "refused" in errs[0]["html"], str([x["subject"] for x in sent][-3:]))
         ok("through the default account, with no attachment", errs[0]["host"] == "smtp.default.test" and not errs[0]["attachments"])
         ok("the item is marked, so it is not mailed again", items().get().error_mailed_at is not None)
         JOB.process(NOW + datetime.timedelta(hours=4))
-        ok("later runs do not send it again", len([x for x in sent if x["subject"].startswith("[SerosIT] HAZ ID Register failed")]) == 1)
+        ok("later runs do not send it again", len([x for x in sent if x["subject"].startswith("[SerosIS] HAZ ID Register failed")]) == 1)
         items().delete(); JOB.plan(NOW); sent.clear()
         hz.collect = lambda w, t: (_ for _ in ()).throw(RuntimeError("the cards could not be read"))
         for h in range(3):
             JOB.process(NOW + datetime.timedelta(hours=h))
         hz.collect = orig_collect
-        ok("a report that cannot be built fails the same way, with the reason, and the error mail goes after the last try", "could not be read" in items().get().last_error and len([x for x in sent if x["subject"].startswith("[SerosIT] HAZ ID Register failed")]) == 1)
+        ok("a report that cannot be built fails the same way, with the reason, and the error mail goes after the last try", "could not be read" in items().get().last_error and len([x for x in sent if x["subject"].startswith("[SerosIS] HAZ ID Register failed")]) == 1)
         items().delete(); JOB.plan(NOW)
         set_alert(alert_active=None); sent.clear()
         JOB.process(NOW)
@@ -262,7 +262,7 @@ try:
         down.add("smtp.default.test")
         for h in range(3):
             JOB.process(NOW + datetime.timedelta(hours=h))
-        ok("with no error-mail address nothing is mailed (and nothing breaks)", not [x for x in sent if x["subject"].startswith("[SerosIT]")])
+        ok("with no error-mail address nothing is mailed (and nothing breaks)", not [x for x in sent if x["subject"].startswith("[SerosIS]")])
         down.clear(); settings.SCHEDULER_ERROR_MAIL_TO = ["it@example.test"]
         items().delete(); sent.clear(); JOB.plan(NOW)
         AlertSenderDtl.objects.create(alert_id=ALERT, mail_host="smtp.alert.test", mail_port=25, mail_security="N", from_address="reports@example.test", display_name="Reports Desk", is_active="Y", cr_user_id=0, cr_dt=NOW)
@@ -419,7 +419,7 @@ try:
         n_before = len(sent)
         JOB.process(DT.combine(real, datetime.time(23, 30)))
         ok("and a failed run by hand is not retried by the scheduler on its own", len(sent) == n_before and SchedItem.objects.filter(label__contains="(by hand)", status="failed").count() >= 1)
-        ok("nor does it send an error mail (the person saw the reason on the page)", not [x for x in sent if x["subject"].startswith("[SerosIT]")])
+        ok("nor does it send an error mail (the person saw the reason on the page)", not [x for x in sent if x["subject"].startswith("[SerosIS]")])
         age_by_hand_items(); items().delete(); sent.clear()
 
         items().delete(); JOB.plan(DT.combine(real, datetime.time(8, 0)))
