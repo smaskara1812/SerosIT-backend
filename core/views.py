@@ -322,43 +322,47 @@ def admin_user_perms_save_api(request, user_id):
         user_id=user_id, defaults={"user_login_id": login_id}
     )
     old_admin = profile.is_app_admin
-    old_perms = _perm_summary(user_id)
 
     if login_id and profile.user_login_id != login_id:
         profile.user_login_id = login_id
     profile.is_app_admin = is_admin
     profile.save()
 
+    # One read, then one bulk write of only the rows that changed (a row per page was written one by one before: ~200 round trips, slow on a remote database).
     menus = data.get("menus", {})
     granted_by = request.user.username
     valid_keys = set(get_menu_registry().keys())
-
+    flags = ("view", "add", "edit", "delete", "export")
+    summary = lambda row: ",".join(a for a in flags if getattr(row, f"can_{a}")) or "—"
+    existing = {r.menu_key: r for r in UserPermission.objects.filter(user_id=user_id)}
+    changes, to_update, to_create = {}, [], []
     for key in valid_keys:
         if key not in menus:
             continue
-        p = menus[key]
-        UserPermission.objects.update_or_create(
-            user_id=user_id,
-            menu_key=key,
-            defaults={
-                "can_view": bool(p.get("view")),
-                "can_add": bool(p.get("add")),
-                "can_edit": bool(p.get("edit")),
-                "can_delete": bool(p.get("delete")),
-                "can_export": bool(p.get("export")),
-                "granted_by": granted_by,
-            },
-        )
+        want = {f"can_{a}": bool(menus[key].get(a)) for a in flags}
+        row = existing.get(key)
+        if row is None:
+            if not any(want.values()):
+                continue  # nothing to grant and no row: same as a row with no rights
+            row = UserPermission(user_id=user_id, menu_key=key, granted_by=granted_by, **want)
+            to_create.append(row)
+            changes[key] = {"old": "—", "new": summary(row)}
+        elif any(getattr(row, k) != v for k, v in want.items()):
+            old = summary(row)
+            for k, v in want.items():
+                setattr(row, k, v)
+            row.granted_by = granted_by
+            to_update.append(row)
+            changes[key] = {"old": old, "new": summary(row)}
+    with transaction.atomic():
+        if to_create:
+            UserPermission.objects.bulk_create(to_create, batch_size=200)
+        if to_update:
+            UserPermission.objects.bulk_update(to_update, [f"can_{a}" for a in flags] + ["granted_by", "updated_at"], batch_size=200)
 
     invalidate_user_access(profile.user_login_id)  # after the rows are written
-    new_perms = _perm_summary(user_id)
-    changes = {}
     if old_admin != is_admin:
         changes["is_app_admin"] = {"old": old_admin, "new": is_admin}
-    for k in sorted(set(old_perms) | set(new_perms)):
-        ov, nv = old_perms.get(k, "—"), new_perms.get(k, "—")
-        if ov != nv:
-            changes[k] = {"old": ov, "new": nv}
 
     _audit.record_action(
         request,
