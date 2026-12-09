@@ -77,7 +77,7 @@ def code_box(code):
     return f'<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:22px auto;"><tr>{cells}</tr></table>'
 
 
-def render(title, body_html, *, preheader="", eyebrow="Rig personnel data request"):
+def render(title, body_html, *, preheader="", eyebrow="Rig personnel data request", footer="You received it because Seros HR asked you to share your details."):
     """The whole mail. `body_html` is already safe HTML (callers escape the parts that came from people). Returns the HTML string."""
     has_logo = bool(logo_image())
     logo = (
@@ -108,7 +108,7 @@ def render(title, body_html, *, preheader="", eyebrow="Rig personnel data reques
     <tr><td bgcolor="{NAVY_50}" align="center" style="background:{NAVY_50};border-radius:0 0 20px 20px;border-top:1px solid {NAVY_100};padding:22px 28px;font-family:{FONT};font-size:12px;line-height:19px;color:{GRAPHITE_500};">
       <b style="color:{NAVY_700};letter-spacing:2px;">SEROS</b><br>
       This is an automated message, please do not reply to it.<br>
-      <span style="color:{GRAPHITE_400};">You received it because Seros HR asked you to share your details.</span>
+      <span style="color:{GRAPHITE_400};">{escape(footer)}</span>
     </td></tr>
   </table>
 </td></tr></table>

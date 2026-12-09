@@ -6,7 +6,7 @@ service with Prc_Qry_Incident_Actions 'Alert', which put every action in the mai
     Excel gives every action a status: overdue by N days, due today, due in N days, or Immediate when it has no target date;
   * actions and incidents marked as deleted are left out (the legacy procedure had no such column);
   * when nothing is open the mail says so once, instead of printing the empty-state line and then "Nil";
-  * the wording says "Seros-IT" where the legacy mail said "S.I.S.";
+  * the wording says "Seros-IS" where the legacy mail said "S.I.S.";
   * a failure is retried and reported by e-mail to SCHEDULER_ERROR_MAIL_TO (core/error_mail.py).
 Which rows: incident actions whose status is not Closed (Open and In Process), on incidents and actions not marked as deleted. The alert's Window is not
 used (it is 0 on the alert, as in the legacy data). An action with no target date counts as overdue, measured from the incident date, as before."""
@@ -94,7 +94,7 @@ def build_workbook(rows, today):
     ws.title = "Summary"
     ws["A1"] = "Open Incident Actions"
     ws["A1"].font = Font(name="Arial", size=15)
-    ws["A2"] = f"Seros-IT Report Date: {today:%d-%m-%Y}"
+    ws["A2"] = f"Seros-IS Report Date: {today:%d-%m-%Y}"
     ws["A3"] = "Incident actions that are not closed."
     header(ws, 5, ["Rig / Unit", "Overdue", "Not yet due", "Total"])
     r, tot_o, tot_n = 6, 0, 0
@@ -137,7 +137,7 @@ def build_workbook(rows, today):
 def _page(inner):
     return (
         "<div style=\"font-family:Verdana,Tahoma,Arial,sans-serif;font-size:13px\">"
-        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IT Auto Alert</p>"
+        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IS Auto Alert</p>"
         f"{inner}"
         "<p style=\"margin:28px 0 0\">This is an automated Mail. Please do not reply.</p></div>"
     )
@@ -161,7 +161,7 @@ def build_mail(alert, now):
     """-> ReportMail for the alert (its Mail Subject gives the subject; the Window is not used)."""
     today = now.date()
     rows = collect(today)
-    subject = (alert.mail_subject or "Seros-IT Auto Report - Open Incident Actions").strip()
+    subject = (alert.mail_subject or "Seros-IS Auto Report - Open Incident Actions").strip()
     if not rows:
         line = "There are no open incident actions."
         return ReportMail(subject, _page(f"<p style=\"color:#0715cd;margin:0 0 14px\">{line}</p>"), line, [], True, "Nothing open")

@@ -779,3 +779,28 @@ class KeyPersonnelSchedule(models.Model):
     class Meta:
         db_table = "hr_key_personnel_schedule"
         indexes = [models.Index(fields=["rig", "on_dt"], name="hr_kps_rig_on")]
+
+
+class EmailNotificationLetter(models.Model):
+    """An Email Notification Letter: a letter HR writes to an employee on a rig, printed as a PDF on the rig's company letterhead and mailed to the employee's
+    personal address (legacy eos.Email_Notification_Letter). The rig and rank are those of the employee on the day the letter was first saved. Sent date and sender
+    are set when the mail goes out."""
+
+    en_letter_id = models.AutoField(primary_key=True)
+    fs_emp = models.ForeignKey("core.MstFsEmployee", db_column="fs_emp_id", on_delete=models.PROTECT, related_name="+")
+    rig = models.ForeignKey("core.MstRig", db_column="rig_id", on_delete=models.PROTECT, related_name="+")
+    rank = models.ForeignKey("core.MstRank", db_column="rank_id", on_delete=models.PROTECT, related_name="+")
+    en_letter_dt = models.DateField()
+    en_type = models.ForeignKey("core.MstEmailNotificationType", db_column="en_type_id", on_delete=models.PROTECT, related_name="+")
+    en_type_subject = models.CharField(max_length=100)
+    en_type_description = models.TextField()
+    email_sent_dt = models.DateTimeField(null=True, blank=True)
+    email_sent_by_user_id = models.IntegerField(null=True, blank=True)
+    changed_after_sent = models.BooleanField(default=False)
+    cr_user_id = models.IntegerField()
+    cr_dt = models.DateTimeField()
+    mod_user_id = models.IntegerField(null=True, blank=True)
+    mod_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "hr_email_notification_letter"

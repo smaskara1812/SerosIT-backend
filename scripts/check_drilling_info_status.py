@@ -90,7 +90,7 @@ try:
         ok("a rig with no report has blank last update and 0 days", by_rig["New Projects - Rig (New Projects - Rig)"]["last"] is None and by_rig["New Projects - Rig (New Projects - Rig)"]["days"] == 0)
         ok("first anchor down is the rig's well that is not completed", by_rig["SK02 (SK02)"]["anchor"] == D(2026, 10, 23) and by_rig["SR03 (MR 11)"]["anchor"] is None)
         html, text = ds.build_company_mail("SDPL", [r for _c, n, rs in groups if n == "SDPL" for r in rs])
-        ok("the mail has the heading, the seven columns, the date format dd/mm/yyyy and the automated line", all(h in html for h in ds.HEADERS) and "Drilling Info Status" in html and "Seros-IT Auto Alert" in html and f"{last:%d/%m/%Y}" in html and "automated mail" in html)
+        ok("the mail has the heading, the seven columns, the date format dd/mm/yyyy and the automated line", all(h in html for h in ds.HEADERS) and "Drilling Info Status" in html and "Seros-IS Auto Alert" in html and f"{last:%d/%m/%Y}" in html and "automated mail" in html)
         ok("days above 1 are red, a day of 1 is not, 0 is blank", html.count("color:red") == sum(1 for r in rows if r["company"] == "SDPL" and r["days"] > 1))
         ok("a plain-text version is made too", "EE01 (LR 3)" in text and "Days Diff." in text)
 
@@ -148,12 +148,12 @@ try:
         ok("the job is registered with the scheduler", scheduler.JOBS.get(ds.JOB_KEY) is JOB)
 
         pm = JOB.preview_mails(MailAlertDtl.objects.get(pk=ALERT), NOW)
-        ok("a test makes the real mails (not an empty one): 3 here, each with a body", len(pm) == 3 and all(m.html and m.text and "Seros-IT Auto Alert" in m.html for m in pm), str([m.subject for m in pm]))
+        ok("a test makes the real mails (not an empty one): 3 here, each with a body", len(pm) == 3 and all(m.html and m.text and "Seros-IS Auto Alert" in m.html for m in pm), str([m.subject for m in pm]))
         RK = "admin.report_mails"
         tester = mk("tt_edit", {RK: "view edit"})
         sent.clear()
         r = tester.post(f"/api/admin/report-mails/{JOB.key}/test-send/", {"email": "me@example.test"}, format="json")
-        ok("Send a test sends every one of them to the tester only, marked [Test]", r.status_code == 200 and r.json()["count"] == 3 and len(sent) == 3 and all(m["to"] == ["me@example.test"] and not m["cc"] and not m["bcc"] and m["subject"].startswith("[Test] ") and "Seros-IT Auto Alert" in m["html"] for m in sent), f"{r.status_code} {r.content[:200]}")
+        ok("Send a test sends every one of them to the tester only, marked [Test]", r.status_code == 200 and r.json()["count"] == 3 and len(sent) == 3 and all(m["to"] == ["me@example.test"] and not m["cc"] and not m["bcc"] and m["subject"].startswith("[Test] ") and "Seros-IS Auto Alert" in m["html"] for m in sent), f"{r.status_code} {r.content[:200]}")
         from openpyxl import load_workbook as _lw
         import io as _io
         _dl = JOB.build(MailAlertDtl.objects.get(pk=ALERT), NOW)

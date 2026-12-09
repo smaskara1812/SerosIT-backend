@@ -170,7 +170,7 @@ try:
         ok("FINAL shows 96 % targets and a projection per rig", abs(fs["B1"].value - 0.96) < 1e-9 and fs.cell(row=2, column=2 + len(names) + 1).value is not None)
         notes = [r[0] or "" for r in wb["Notes"].iter_rows(values_only=True)]
         ok("the Notes sheet shows the projection working and the productivity rule", any("normal days" in t for t in notes) and any("Productivity" in t for t in notes))
-        ok("the mail lists the rigs", "EE01" in mail.html and "Seros-IT" in mail.html)
+        ok("the mail lists the rigs", "EE01" in mail.html and "Seros-IS" in mail.html)
         empty = m.build_mail(A(), datetime.datetime(2031, 1, 2, 10, 0))
         ok("no rig gives the empty-state mail", empty.empty and not empty.attachments)
         ok("the job is on the scheduler", scheduler.JOBS.get(m.JOB_KEY) is m.JOB)

@@ -110,9 +110,9 @@ try:
         rig2 = MstRig.objects.exclude(pk=rig.pk).order_by("rig_id").first()
         mon(B, -2, rig2, "second rig"); mon(B, 10, rig2, "second rig soon")
         m = am.build_mail(a58, NOW)
-        ok("the subject is the alert's own, else a default", m.subject == (a58.mail_subject or "Seros-IT Auto Report - Activity Monitor").strip())
+        ok("the subject is the alert's own, else a default", m.subject == (a58.mail_subject or "Seros-IS Auto Report - Activity Monitor").strip())
         ok("an Excel is attached and the body is a counts table, not a list of activities", len(m.attachments) == 1 and m.attachments[0][0].startswith("Activity_Monitor_") and "spreadsheetml" in m.attachments[0][2] and not m.empty and "<table" in m.html and "ZZ Drill" not in m.html and "ZZ Survey" not in m.html)
-        ok("the wording says Seros-IT, never S.I.S.", "Seros-IT Auto Alert" in m.html and "S.I.S." not in m.html and "automated Mail" in m.html)
+        ok("the wording says Seros-IS, never S.I.S.", "Seros-IS Auto Alert" in m.html and "S.I.S." not in m.html and "automated Mail" in m.html)
         ok("the columns are Rig, Overdue, Due in next 60 days, Total, and there is a Total row", all(h in m.html for h in (">Rig<", ">Overdue<", ">Due in next 60 days<", ">Total<")) and m.html.count(">Total<") == 2)
         groups = am.by_rig(am.collect(60, TODAY))
         g = {r: (o, u) for r, o, u in groups}

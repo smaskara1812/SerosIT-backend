@@ -75,6 +75,10 @@ class AuditedTokenObtainPairView(TokenObtainPairView):
         else:
             username = (request.data.get("username") or "").strip()
             password = request.data.get("password") or ""
+        from . import downtime
+
+        if downtime.active() is not None and not downtime.login_is_admin(username):  # Planned Downtime is on: only App Admins may sign in
+            return Response(downtime.refusal(), status=503)
         # The throttle judges the attempt BEFORE the password is looked at (core/login_guard.py): too many wrong passwords means a wait, and the
         # answer says how long.
         attempt = login_guard.begin(request, username, nonce)

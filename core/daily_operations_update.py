@@ -20,7 +20,7 @@ The day reported is yesterday. How the figures are made (kept exactly as the leg
     project's diesel / days since the first anchor down; hazard ID cards of the day (open / closed) and the month's daily average; the two pies are the
     day's hours per activity and per rate; revenue = hours x the project's rate per rate, with metres for the two meterage rates, and the ILM/IPM lump sum
     plus kilometres on the first anchor-down day; UNAPPROVED when the day's report is not approved at level 1.
-Differences from the legacy mail, all agreed: the wording says "Seros-IT" where the legacy mail said "S.I.S."; when no rig qualifies the mail still goes,
+Differences from the legacy mail, all agreed: the wording says "Seros-IS" where the legacy mail said "S.I.S."; when no rig qualifies the mail still goes,
 saying so, with no attachment; a failure is retried and reported by e-mail to SCHEDULER_ERROR_MAIL_TO (core/error_mail.py).
 
 THE LEGACY SQL FUNCTIONS: Gnc_Get_Prj_Drilling_Rate, Fnc_Get_Average_Revenue, Fnc_Get_LastStock_Rig_Diesel and Fnc_Get_Days_On_Well are all ported from the files
@@ -560,7 +560,7 @@ def build_pdf(today, now):
             c.drawCentredString(W / 2, H - m - 32, "UNAPPROVED")
             c.setFillColor(colors.black)
         c.setFont(P.FONT, 8)
-        c.drawRightString(W - m, H - m - 8, f"Seros-IT Report Date: {now:%d/%m/%Y %H:%M}")
+        c.drawRightString(W - m, H - m - 8, f"Seros-IS Report Date: {now:%d/%m/%Y %H:%M}")
         c.drawRightString(W - m, H - m - 22, f"DPR date: {day:%d-%m-%Y}")
         c.drawRightString(W - m - 6, m / 2 + 8, f"Page {doc.page} of {len(doc.page_data)}")
         c.restoreState()
@@ -625,7 +625,7 @@ def build_pdf(today, now):
 def _page(inner):
     return (
         "<div style=\"font-family:Verdana,Tahoma,Arial,sans-serif;font-size:13px\">"
-        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IT Auto Alert</p>"
+        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IS Auto Alert</p>"
         f"{inner}"
         "<p style=\"margin:28px 0 0\">This is an automated Mail. Please do not reply.</p></div>"
     )

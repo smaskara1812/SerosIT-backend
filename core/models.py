@@ -5307,3 +5307,31 @@ class MstRelation(models.Model):
 
     def __str__(self):
         return self.relation
+
+
+class Downtime(models.Model):
+    """A planned (or sudden) period when the system is closed to everyone except App Admins. Managed on Admin > Planned Downtime (core/downtime.py).
+    status: draft -> planned -> active -> ended; cancelled from draft, planned or active. At most one downtime is active at a time."""
+
+    downtime_id = models.AutoField(primary_key=True)
+    title = models.CharField(max_length=120)
+    reason = models.TextField(blank=True, default="")  # for the admins
+    message = models.TextField(blank=True, default="")  # what people are told
+    start_at = models.DateTimeField()
+    end_at = models.DateTimeField()  # the expected end; moves when extended
+    status = models.CharField(max_length=10, default="draft", db_index=True)
+    auto_start = models.BooleanField(default=True)
+    auto_end = models.BooleanField(default=False)
+    notice_hours = models.CharField(max_length=40, blank=True, default="24,1")  # advance notices: hours before the start, comma separated
+    notices_sent = models.CharField(max_length=60, blank=True, default="")  # the notice hours already dealt with
+    audience_all = models.BooleanField(default=True)  # every active user with an e-mail address
+    audience_emails = models.TextField(blank=True, default="")  # when not all: addresses, comma separated
+    pause_mail = models.BooleanField(default=True)  # the scheduler sends no automatic mail while it is active (it goes after)
+    actual_start = models.DateTimeField(null=True, blank=True)
+    actual_end = models.DateTimeField(null=True, blank=True)
+    created_by = models.CharField(max_length=100, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    log = models.TextField(blank=True, default="[]")  # JSON list of {at, by, what}
+
+    class Meta:
+        db_table = "downtime"

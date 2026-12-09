@@ -569,7 +569,7 @@ def notes_lines(data):
     """[(text, is heading)] of the Notes sheet / the Notes box of the report page: how the file is made, rates used, the projection working, the diesel price and
     the differences still to be confirmed."""
     end = data["end"]
-    lines = [("How this file is made", True), (f"Month to date up to {end:%d-%m-%Y}, from the daily drilling reports in Seros-IT. Rates, hours and diesel are the system's.", False), ("", False)]
+    lines = [("How this file is made", True), (f"Month to date up to {end:%d-%m-%Y}, from the daily drilling reports in Seros-IS. Rates, hours and diesel are the system's.", False), ("", False)]
     lines += [("Rates used (per day: the rate per hour x 24)", True)]
     for rg in data["rigs"]:
         lines.append((f"{rg['name']}: " + ", ".join(f"{code} {float(rate) * 24:,.0f}" for code, rate in rg["rates_used"].items()), False))
@@ -781,7 +781,7 @@ def _cr(v):
 def _page(inner):
     return (
         "<div style=\"font-family:Verdana,Tahoma,Arial,sans-serif;font-size:13px\">"
-        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IT Auto Alert</p>"
+        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IS Auto Alert</p>"
         f"{inner}"
         "<p style=\"margin:28px 0 0\">This is an automated Mail. Please do not reply.</p></div>"
     )

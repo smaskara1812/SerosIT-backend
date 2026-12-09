@@ -5,7 +5,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from .notice_board import NoticeViewSet, live_notices_api
 from .birthday_greeting import claim_birthday_greeting
 from .banner_assets import asset_detail_api, asset_file_api, assets_api
-from . import sero_look, birthday_views, holiday_views, mail_summary_views, report_mail_views, scheduled_mails_views
+from . import sero_look, birthday_views, holiday_views, mail_summary_views, report_mail_views, scheduled_mails_views, downtime_views
 from .banner_events import BannerEventViewSet, active_banner_api
 from . import rig_performance_views, approvals_views, drilling_dtl_views, drilling_views, masters_views, reports_views, views
 from .incident_views import (
@@ -613,6 +613,10 @@ urlpatterns = [
     path("admin/banner-assets/<int:asset_id>/", asset_detail_api, name="banner_asset_detail"),
     path("banner/assets/<int:asset_id>/file/", asset_file_api, name="banner_asset_file"),
     path("admin/mail-redirect/", views.admin_mail_redirect_api, name="admin_mail_redirect"),
+    path("admin/downtime/", downtime_views.downtime_list, name="admin_downtime"),
+    path("admin/downtime/<int:pk>/", downtime_views.downtime_one, name="admin_downtime_one"),
+    path("admin/downtime/<int:pk>/<str:action>/", downtime_views.downtime_action, name="admin_downtime_action"),
+    path("downtime/status/", downtime_views.downtime_status, name="downtime_status"),
     path("admin/mail-summary/", mail_summary_views.admin_mail_summary_api, name="admin_mail_summary"),
     path("admin/mail-summary/test/", mail_summary_views.admin_mail_summary_test_api, name="admin_mail_summary_test"),
     path("admin/email-log/facets/", views.admin_email_log_facets_api, name="admin_email_log_facets"),

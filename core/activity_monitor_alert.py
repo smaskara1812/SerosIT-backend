@@ -6,7 +6,7 @@ RigActivityMonitor in the legacy mail service, which put every activity in the m
     (by how many days), due today or due in N days, with overdue rows marked;
   * when nothing is due the mail says so once, instead of printing the empty-state line and then "Nil"; an empty Activity Monitor gives the same mail
     (the legacy code sent a mail with no body);
-  * the wording says "Seros-IT" where the legacy mail said "S.I.S.";
+  * the wording says "Seros-IS" where the legacy mail said "S.I.S.";
   * a failure is retried and reported by e-mail to SCHEDULER_ERROR_MAIL_TO (core/error_mail.py).
 Which rows: Activity Monitor rows with no completion date and a scheduled date on or before today + Window. There is no lower limit, as before: an
 activity that was due long ago and never closed stays in the mail until it is."""
@@ -85,7 +85,7 @@ def build_workbook(rows, window, today):
     ws.title = "Summary"
     ws["A1"] = "Activity Monitor"
     ws["A1"].font = Font(name="Arial", size=15)
-    ws["A2"] = f"Seros-IT Report Date: {today:%d-%m-%Y}"
+    ws["A2"] = f"Seros-IS Report Date: {today:%d-%m-%Y}"
     ws["A3"] = f"Not completed, and overdue or due within {window} days."
     labels = ["Rig", "Overdue", f"Due in next {window} days", "Total"]
     header(ws, 5, labels)
@@ -128,7 +128,7 @@ def build_workbook(rows, window, today):
 def _page(inner):
     return (
         "<div style=\"font-family:Verdana,Tahoma,Arial,sans-serif;font-size:13px\">"
-        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IT Auto Alert</p>"
+        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IS Auto Alert</p>"
         f"{inner}"
         "<p style=\"margin:28px 0 0\">This is an automated Mail. Please do not reply.</p></div>"
     )
@@ -153,7 +153,7 @@ def build_mail(alert, now):
     window = max(0, int(alert.alert_window or 0))
     today = now.date()
     rows = collect(window, today)
-    subject = (alert.mail_subject or "Seros-IT Auto Report - Activity Monitor").strip()
+    subject = (alert.mail_subject or "Seros-IS Auto Report - Activity Monitor").strip()
     if not rows:
         line = f"There are no rig activities due in the next {window} days, and none overdue."
         return ReportMail(subject, _page(f"<p style=\"color:#0715cd;margin:0 0 14px\">{line}</p>"), line, [], True, "Nothing due")

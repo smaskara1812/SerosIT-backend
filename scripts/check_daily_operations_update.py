@@ -62,7 +62,7 @@ mail = m.build_mail(A(), datetime.datetime.combine(today, datetime.time(17, 15))
 ok("the mail has a chart per rig inside it", len(mail.inline_images) == len(blocks) and all(f"cid:{c}" in mail.html for c, _d, _s in mail.inline_images))
 ok("the PDF is attached", len(mail.attachments) == 1 and mail.attachments[0][1][:4] == b"%PDF" and mail.attachments[0][2] == "application/pdf")
 ok("the subject falls back", mail.subject == "Daily Operations Update")
-ok("wording says Seros-IT", "Seros-IT" in mail.html and "S.I.S." not in mail.html)
+ok("wording says Seros-IS", "Seros-IS" in mail.html and "S.I.S." not in mail.html)
 try:
     from pypdf import PdfReader
     import io

@@ -11,7 +11,7 @@ What the sheets contain (the same as the legacy report):
     (drilling rates 1 to 7, summed from the day's activity blocks), Total, and the Operations Summary (the day's remark). A day with no report is a
     blank row, as in the legacy file (today's row is included). A last row, "Total Hours", adds each column up.
   * The header: the rig's company on that date, "Rig Rate Break-Up Sheet", the report date, the rig, its locations in the period, its area, the month.
-Differences from the legacy file, all agreed: the sheets are named after their rig (not Sheet1, Sheet2); the wording says "Seros-IT" where the legacy
+Differences from the legacy file, all agreed: the sheets are named after their rig (not Sheet1, Sheet2); the wording says "Seros-IS" where the legacy
 file said "SIS" / "S.I.S."; when no rig qualifies the mail still goes, saying so, with no attachment."""
 
 import calendar
@@ -175,7 +175,7 @@ def build_workbook(sheets, today, codes=None):
         ws["A2"] = "Rig Rate Break-Up Sheet"
         ws["A2"].font = Font(name="Calibri", size=14, bold=True)
         ws["A2"].alignment = Alignment(horizontal="center")
-        ws["A3"] = CellRichText(TextBlock(InlineFont(b=True), "Seros-IT Report Date: "), f"{today:%d-%m-%Y}")
+        ws["A3"] = CellRichText(TextBlock(InlineFont(b=True), "Seros-IS Report Date: "), f"{today:%d-%m-%Y}")
         ws["A4"] = CellRichText(TextBlock(InlineFont(b=True), "Rig:  "), sh["rig"])
         ws["A5"] = CellRichText(TextBlock(InlineFont(b=True), "Locations : "), sh["locations"])
         ws["A6"] = CellRichText(TextBlock(InlineFont(b=True), "Area: "), sh["area"])
@@ -214,7 +214,7 @@ def _put(ws, r, vals, box):
 def _page(inner):
     return (
         "<div style=\"font-family:Arial,sans-serif;font-size:14px\">"
-        "<p style=\"color:#e00707;margin:0 0 14px\">Seros-IT Auto Report</p>"
+        "<p style=\"color:#e00707;margin:0 0 14px\">Seros-IS Auto Report</p>"
         f"{inner}"
         "<p style=\"margin:28px 0 0\">This is an automated Mail. Please do not reply.</p></div>"
     )
@@ -224,7 +224,7 @@ def build_mail(alert, now):
     """-> ReportMail: the workbook with a sheet per rig (the alert's Window gives how far back a rig must have a daily report)."""
     window = max(0, int(alert.alert_window or 0))
     sheets, (start, end) = collect(now.date(), window)
-    subject = (alert.mail_subject or "Seros-IT Auto Report - Rig Rate Break-Up Sheet").strip()
+    subject = (alert.mail_subject or "Seros-IS Auto Report - Rig Rate Break-Up Sheet").strip()
     if not sheets:
         inner = f"<p>Dear Sir,</p><p>No rig has a daily drilling report in the last {window} days, so there is no Rig Rate Break-Up Sheet to send.</p>"
         return ReportMail(subject, _page(inner), f"Dear Sir, no rig has a daily drilling report in the last {window} days.", [], True, "No rig with a daily report")

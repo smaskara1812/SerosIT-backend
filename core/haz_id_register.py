@@ -5,7 +5,7 @@ Get_Open_Haz_ID_Cards_Alert_Data and clsrHazard_Id_Cards_Dtl.Get_Open_Haz_ID_Car
   * when nothing is open the mail still goes, saying so, without an attachment (the legacy code tried to attach a file it had not created);
   * a failure is retried and reported by e-mail to SCHEDULER_ERROR_MAIL_TO (the legacy code mailed the error text to the business-group admin);
   * the Excel is built here (openpyxl) with the same layout, columns and widths as the legacy file; the file name carries a 24-hour time (hhmmss, as in
-    the legacy name); the wording says "Seros-IT" where the legacy file said "SIS" / "S.I.S.".
+    the legacy name); the wording says "Seros-IS" where the legacy file said "SIS" / "S.I.S.".
 The cards: open ("O"), not deleted, event date at least `window` days before the run date; grouped by rig and contract; one Excel row per card."""
 
 import datetime
@@ -76,7 +76,7 @@ def build_workbook(groups, today):
     ws["A1"].alignment = Alignment(horizontal="center")
     ws.row_dimensions[1].height = 18
     ws.merge_cells(f"A1:{last}1")
-    ws["A2"] = CellRichText(TextBlock(InlineFont(b=True), "Seros-IT Report Date: "), f"{today:%d-%m-%Y}")
+    ws["A2"] = CellRichText(TextBlock(InlineFont(b=True), "Seros-IS Report Date: "), f"{today:%d-%m-%Y}")
     ws["A2"].alignment = Alignment(horizontal="right")
     ws.merge_cells(f"A2:{last}2")
     ws["A3"].alignment = Alignment(horizontal="left")
@@ -110,7 +110,7 @@ def build_workbook(groups, today):
 def _page(inner):
     return (
         "<div style=\"font-family:Arial,sans-serif;font-size:14px\">"
-        "<p style=\"color:#e00707;margin:0 0 14px\">Seros-IT Auto Report</p>"
+        "<p style=\"color:#e00707;margin:0 0 14px\">Seros-IS Auto Report</p>"
         f"{inner}"
         "<p style=\"margin:28px 0 0\">This is an automated Mail. Please do not reply.</p></div>"
     )
@@ -121,7 +121,7 @@ def build_mail(alert, now):
     window = max(0, int(alert.alert_window or 0))
     groups = collect(window, now.date())
     cards = sum(len(g[2]) for g in groups)
-    subject = (alert.mail_subject or "Seros-IT Auto Report - HAZ ID Register").strip()
+    subject = (alert.mail_subject or "Seros-IS Auto Report - HAZ ID Register").strip()
     if not cards:
         inner = f"<p>Dear Sir,</p><p>There are no open HAZ-ID cards that have been open for {window} days or more.</p>"
         return ReportMail(subject, _page(inner), "Dear Sir, there are no open HAZ-ID cards that have been open for %d days or more." % window, [], True, "Nothing open")

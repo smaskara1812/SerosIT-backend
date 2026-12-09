@@ -11,7 +11,7 @@ date; blank when 0; red when more than 1).
 Who gets a company's mail: the people set for that COMPANY and alert 244 in Masters > Rig Alert Recipients (active: To blank or not yet passed) plus the alert's own
 recipients (Alert To Users), each address once, the strongest type winning (core/drilling_info_not_entered.py). A company with no To address is reported as a failure
 after the other companies' mails have gone. Mails are made in the alert's cycle (core/report_job.py): Next Mail, Start Time and Frequency (1 = every day) are set on the alert;
-a retry does not mail a company twice in a day. Wording: "Seros-IT Auto Alert" where the legacy mail said "S.I.S."; the subject is the alert's Mail Subject plus " - <company>" (added 7 Nov 2026, as the Drilling Info Not Entered mail does with the rig)."""
+a retry does not mail a company twice in a day. Wording: "Seros-IS Auto Alert" where the legacy mail said "S.I.S."; the subject is the alert's Mail Subject plus " - <company>" (added 7 Nov 2026, as the Drilling Info Not Entered mail does with the rig)."""
 
 import datetime
 import html as _html
@@ -81,13 +81,13 @@ def build_company_mail(company, rows):
         )
     html = (
         "<div style=\"font-family:Verdana,Tahoma,Arial,sans-serif;font-size:13px\">"
-        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IT Auto Alert</p><br/>"
+        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IS Auto Alert</p><br/>"
         "<p style=\"color:#0715cd;margin:0 0 14px\">Drilling Info Status</p><br/>"
         "<table style=\"border-collapse:collapse\" cellpadding=\"3\" cellspacing=\"3\" border=\"1\">"
         f"<tr style=\"font-family:Verdana,Tahoma,Arial;font-size:11px\">{head}</tr>{''.join(body)}</table>"
         "<p style=\"margin:40px 0 0\">* This is an automated mail. Please do not reply.</p></div>"
     )
-    lines = ["Seros-IT Auto Alert", "", "Drilling Info Status", " | ".join(HEADERS)]
+    lines = ["Seros-IS Auto Alert", "", "Drilling Info Status", " | ".join(HEADERS)]
     for r in rows:
         lines.append(" | ".join([r["company"] or "", r["rig"], r["contract_no"], _d(r["prj_start"]), _d(r["anchor"]), _d(r["last"]), "" if not r["days"] else str(r["days"])]))
     lines += ["", "* This is an automated mail. Please do not reply."]

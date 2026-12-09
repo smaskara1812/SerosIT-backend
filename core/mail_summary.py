@@ -162,7 +162,7 @@ def build(start, end, grouped, test=False):
         notes.append("<p style='margin:8px 0;color:#555;font-size:12px'>This is a test, built from today so far. The real summary goes out at its set time.</p>")
     page = (
         "<div style='font-family:Arial,sans-serif;color:#222'>"
-        f"<p style='margin:0 0 10px;font-size:15px'><b>Seros-IT: daily mail summary</b></p>"
+        f"<p style='margin:0 0 10px;font-size:15px'><b>Seros-IS: daily mail summary</b></p>"
         f"<p style='margin:0 0 12px;font-size:14px;color:{'#b3261e' if failed else '#222'}'>{esc(headline)}</p>"
         f"{''.join(notes)}{table}"
         "<p style='margin-top:14px;color:#777;font-size:11px'>Built from the Email Log. This mail itself is not counted.</p></div>"

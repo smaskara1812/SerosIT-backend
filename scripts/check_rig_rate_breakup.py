@@ -77,7 +77,7 @@ try:
         SchedItem.objects.filter(job_key=rr.JOB_KEY).delete()
         NotificationTrigger.objects.filter(entity_key=rr.ENTITY_KEY, action=rr.ACTION).delete()
         AlertSenderDtl.objects.filter(alert_id=ALERT).delete()
-        a233 = alert(alert_window=30, alert_freq=15, next_mail_dt=DT(2026, 10, 16, 11, 19, 13), start_time=11, alert_active="Y", mail_subject="Seros-IT Auto Report - Rig Rate Break-Up Sheet")
+        a233 = alert(alert_window=30, alert_freq=15, next_mail_dt=DT(2026, 10, 16, 11, 19, 13), start_time=11, alert_active="Y", mail_subject="Seros-IS Auto Report - Rig Rate Break-Up Sheet")
 
         print("A. against the legacy sample (15 Oct 2026)")
         today = D(2026, 10, 15)
@@ -92,7 +92,7 @@ try:
             out = []
             for r in range(1, os_.max_row + 1):
                 for c in range(1, 12):
-                    o, n = norm(os_.cell(r, c).value).replace("SIS Report", "Seros-IT Report"), norm(ns.cell(r, c).value)
+                    o, n = norm(os_.cell(r, c).value).replace("SIS Report", "Seros-IS Report"), norm(ns.cell(r, c).value)
                     try:
                         if o != n and float(o or 0) == float(n or 0):
                             continue
@@ -102,11 +102,11 @@ try:
                         out.append((r, c))
             return out
         d = [cell_diffs(ns, os_) for ns, os_ in zip(new.worksheets, old.worksheets)]
-        ok("SK02 and Axom Rhino: every cell is the same as the legacy file (apart from SIS -> Seros-IT)", d[1] == [] and d[2] == [], str(d[1][:5] + d[2][:5]))
+        ok("SK02 and Axom Rhino: every cell is the same as the legacy file (apart from SIS -> Seros-IS)", d[1] == [] and d[2] == [], str(d[1][:5] + d[2][:5]))
         ok("EE01 differs only on 14 Oct (entered after our 14 Oct data dump) and in the totals that include it", d[0] and all(r in (24, 26) for r, _ in d[0]) and new.worksheets[0]["C26"].value == 295.25, str(d[0]))
         ws = new.worksheets[0]
         ok("same size and widths as the legacy sheet", ws.max_row == old.worksheets[0].max_row and {k: v.width for k, v in ws.column_dimensions.items()} == {k: v.width for k, v in old.worksheets[0].column_dimensions.items()})
-        ok("the header: company, title, report date (Seros-IT), rig, locations, area, month", ws["A1"].value == "Seros Drilling Private Limited" and ws["A2"].value == "Rig Rate Break-Up Sheet" and "Seros-IT Report Date: 15-10-2026" == str(ws["A3"].value)
+        ok("the header: company, title, report date (Seros-IS), rig, locations, area, month", ws["A1"].value == "Seros Drilling Private Limited" and ws["A2"].value == "Rig Rate Break-Up Sheet" and "Seros-IS Report Date: 15-10-2026" == str(ws["A3"].value)
            and str(ws["A4"].value) == "Rig:  EE01" and str(ws["A5"].value) == "Locations : BKH" and str(ws["A6"].value) == "Area: Duliajan" and ws["A7"].value == "October-2026")
         ok("the company header is blue, bold, 15 pt and centred", ws["A1"].font.sz == 15 and ws["A1"].font.b and ws["A1"].font.color.rgb.endswith("0000FF") and ws["A1"].alignment.horizontal == "center")
         ok("the column heads are the rate codes", [c.value for c in ws[10]] == ["Date", "Well", "R1", "R2", "R3", "R0", "FM", "ILM", "IPM - Lateral", "Total", "Operations Summary"])
@@ -142,8 +142,8 @@ try:
 
         print("D. the mail")
         item_mail = rr.build_mail(a233, DT(2026, 10, 15, 11, 40, 36))
-        ok("the subject is the alert's subject", item_mail.subject == "Seros-IT Auto Report - Rig Rate Break-Up Sheet")
-        ok("the heading says Seros-IT Auto Report, the sentence has the date, there is no 'S.I.S.'", "Seros-IT Auto Report" in item_mail.html and "Please find attached Rig Rate Break-Up Sheet dated 15-10-2026" in item_mail.html and "S.I.S." not in item_mail.html and "automated Mail" in item_mail.html)
+        ok("the subject is the alert's subject", item_mail.subject == "Seros-IS Auto Report - Rig Rate Break-Up Sheet")
+        ok("the heading says Seros-IS Auto Report, the sentence has the date, there is no 'S.I.S.'", "Seros-IS Auto Report" in item_mail.html and "Please find attached Rig Rate Break-Up Sheet dated 15-10-2026" in item_mail.html and "S.I.S." not in item_mail.html and "automated Mail" in item_mail.html)
         ok("the file name follows the legacy pattern", item_mail.attachments[0][0] == "Rig_Rate_Break_Up_Sheet_15_10_2026_114036.xlsx" and "spreadsheetml" in item_mail.attachments[0][2])
         empty = rr.build_mail(alert(alert_window=1), DT(2027, 6, 1, 11, 0, 0))
         ok("with no rig the mail says so, with no attachment", empty.empty and not empty.attachments and "No rig has a daily drilling report in the last 1 days" in empty.html, empty.html[:200])

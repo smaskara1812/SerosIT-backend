@@ -29,7 +29,7 @@ def _send(subject, rows, note, designated=False):
     body = "".join(f"<tr><td style='padding:4px 12px 4px 0;color:#555'><b>{html.escape(k)}</b></td><td style='padding:4px 0'>{html.escape(str(v))}</td></tr>" for k, v in rows)
     page = (
         "<div style='font-family:Arial,sans-serif;font-size:14px'>"
-        "<p style='color:#c0392b;margin:0 0 8px'><b>Seros-IT Auto Report: an automatic mail failed</b></p>"
+        "<p style='color:#c0392b;margin:0 0 8px'><b>Seros-IS Auto Report: an automatic mail failed</b></p>"
         f"<table style='border-collapse:collapse'>{body}</table>"
         f"<p style='color:#555;margin-top:12px'>{html.escape(note)}</p></div>"
     )

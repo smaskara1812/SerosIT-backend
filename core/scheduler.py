@@ -53,7 +53,21 @@ def tick(now=None, owner=None, source="service"):
     summary, errors = {}, []
     try:
         birthday_mailer.ensure_setup(fix_subject=False)
-        for key, job in JOBS.items():
+        try:  # Planned Downtime: advance notices, automatic start and end (core/downtime.py)
+            from . import downtime
+
+            did = downtime.tick(now)
+            if any(did.values()):
+                summary["downtime"] = did
+        except Exception as exc:
+            log.exception("the downtime step failed")
+            errors.append(f"downtime: {type(exc).__name__}: {exc}")
+        from . import downtime as _dt
+
+        hold_mail = _dt.mail_paused()  # a downtime with "pause automatic mail" is running: nothing is planned or sent, it all goes at the first run after
+        if hold_mail:
+            log.info("downtime is active with automatic mail paused: no mail jobs this run")
+        for key, job in ({} if hold_mail else JOBS).items():
             row, _ = SchedJob.objects.get_or_create(job_key=key, defaults={"name": job.name})
             if row.enabled != "Y":
                 summary[key] = {"paused": True}

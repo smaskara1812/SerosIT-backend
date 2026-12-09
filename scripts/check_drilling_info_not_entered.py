@@ -123,7 +123,7 @@ try:
         names = [n for _i, n in di.missing_rigs(TODAY, 30)]
         ok("one mail per missing rig, none for the others", err == "" and len(sent) == len(names) and len(sent) >= 1, f"{err} {len(sent)} {names}")
         m = next(x for x in sent if "SK01" in x["html"])
-        ok("subject is the alert's with the rig name added; the body is the legacy text with Seros-IT and the missing date", m["subject"] == "Drilling Info Not Updated. - SK01" and "Seros-IT Auto Alert" in m["html"] and "Drilling Information has not been updated for Rig : SK01" in m["html"] and f"{YESTERDAY:%d %b %Y}" in m["html"] and "automated mail" in m["html"], m["html"][:200])
+        ok("subject is the alert's with the rig name added; the body is the legacy text with Seros-IS and the missing date", m["subject"] == "Drilling Info Not Updated. - SK01" and "Seros-IS Auto Alert" in m["html"] and "Drilling Information has not been updated for Rig : SK01" in m["html"] and f"{YESTERDAY:%d %b %Y}" in m["html"] and "automated mail" in m["html"], m["html"][:200])
         ok("it goes to the rig's To and Cc and the alert's Bcc, through the default account with no From name", m["to"] and m["bcc"] == ["Savita.Bodake@seros.co.in"] and u1.user_email.strip() in m["to"] and m["host"] == "smtp.default.test" and m["from_name"] == "", str(m))
         ok("the Email Log has one row per mail, with the rig in it", EmailLog.objects.filter(trigger_code=di.TRIGGER_CODE, success=True).count() == len(sent) and EmailLog.objects.filter(trigger__contains="SK01").exists())
         ok("the summary names the rigs", "SK01" in mail.summary, mail.summary)
@@ -166,12 +166,12 @@ try:
 
         pm = JOB.preview_mails(MailAlertDtl.objects.get(pk=ALERT), NOW)
         n_now = len(JOB.preview_mails(MailAlertDtl.objects.get(pk=ALERT), datetime.datetime.now()))  # the test button works on the real clock
-        ok("a test makes the real mails (not an empty one): 1 here, each with a body", len(pm) == 1 and all(m.html and m.text and "Seros-IT Auto Alert" in m.html for m in pm), str([m.subject for m in pm]))
+        ok("a test makes the real mails (not an empty one): 1 here, each with a body", len(pm) == 1 and all(m.html and m.text and "Seros-IS Auto Alert" in m.html for m in pm), str([m.subject for m in pm]))
         RK = "admin.report_mails"
         tester = mk("tt_edit", {RK: "view edit"})
         sent.clear()
         r = tester.post(f"/api/admin/report-mails/{JOB.key}/test-send/", {"email": "me@example.test"}, format="json")
-        ok("Send a test sends every one of them to the tester only, marked [Test]", r.status_code == 200 and r.json()["count"] == n_now and len(sent) == n_now and all(m["to"] == ["me@example.test"] and not m["cc"] and not m["bcc"] and m["subject"].startswith("[Test] ") and "Seros-IT Auto Alert" in m["html"] for m in sent), f"{r.status_code} {r.content[:200]}")
+        ok("Send a test sends every one of them to the tester only, marked [Test]", r.status_code == 200 and r.json()["count"] == n_now and len(sent) == n_now and all(m["to"] == ["me@example.test"] and not m["cc"] and not m["bcc"] and m["subject"].startswith("[Test] ") and "Seros-IS Auto Alert" in m["html"] for m in sent), f"{r.status_code} {r.content[:200]}")
         from openpyxl import load_workbook as _lw
         import io as _io
         _dl = JOB.build(MailAlertDtl.objects.get(pk=ALERT), NOW)

@@ -107,9 +107,9 @@ try:
 
         print("B. the mail")
         m = oa.build_mail(a141, NOW)
-        ok("the subject is the alert's own, else a default", m.subject == (a141.mail_subject or "Seros-IT Auto Report - Open Incident Actions").strip())
+        ok("the subject is the alert's own, else a default", m.subject == (a141.mail_subject or "Seros-IS Auto Report - Open Incident Actions").strip())
         ok("an Excel is attached and the body is a counts table, not a list of actions", len(m.attachments) == 1 and m.attachments[0][0].startswith("Open_Incident_Actions_") and "spreadsheetml" in m.attachments[0][2] and not m.empty and "<table" in m.html and "overdue ten" not in m.html)
-        ok("the wording says Seros-IT, never S.I.S., and says open (not overdue) actions", "Seros-IT Auto Alert" in m.html and "S.I.S." not in m.html and "open recommendations/actions" in m.html and "automated Mail" in m.html)
+        ok("the wording says Seros-IS, never S.I.S., and says open (not overdue) actions", "Seros-IS Auto Alert" in m.html and "S.I.S." not in m.html and "open recommendations/actions" in m.html and "automated Mail" in m.html)
         ok("the columns are Rig / Unit, Overdue, Not yet due, Total, and there is a Total row", all(h in m.html for h in (">Rig / Unit<", ">Overdue<", ">Not yet due<", ">Total<")) and m.html.count(">Total<") == 2)
         ok("the totals are 3 overdue, 2 not yet due, 5", ">3<" in m.html and ">2<" in m.html and ">5<" in m.html)
         ok("rigs with something overdue are marked red", m.html.count("background:#fde8e8") == 3)

@@ -102,7 +102,7 @@ try:
         expect = HazardCard.objects.filter(haz_id_card_status="O", event_dt__date__lte=TODAY - datetime.timedelta(days=30)).exclude(marked_as_deleted="Y").count()
         ok("every open, not deleted card at least 30 days old is in it, and nothing else", cards == expect and cards > 0, f"{cards} vs {expect}")
         ws = load_workbook(io.BytesIO(hz.build_workbook(groups, TODAY))).active
-        ok("the title, the report date (Seros-IT, not SIS) and the header row are right", ws["A1"].value == "Haz ID Card Register Report" and str(ws["A2"].value).endswith("27-10-2026") and "Seros-IT Report Date" in str(ws["A2"].value) and "SIS" not in str(ws["A2"].value)
+        ok("the title, the report date (Seros-IS, not SIS) and the header row are right", ws["A1"].value == "Haz ID Card Register Report" and str(ws["A2"].value).endswith("27-10-2026") and "Seros-IS Report Date" in str(ws["A2"].value) and "SIS" not in str(ws["A2"].value)
            and [c.value for c in ws[4]] == hz.HEADERS)
         ok("the widths are the legacy ones (5, 15 and 30)", ws.column_dimensions["A"].width == 5 and ws.column_dimensions["H"].width == 5 and ws.column_dimensions["I"].width == 30 and ws.column_dimensions["B"].width == 15)
         ok("each rig and contract has its own two rows, then its cards, SrNo starting at 1 in each group", ws["A5"].value == groups[0][0] and ws["A6"].value == groups[0][1] and ws["A7"].value == 1 and ws["B7"].value == groups[0][2][0]["Haz ID Card No"])
@@ -187,7 +187,7 @@ try:
         ok("with the Excel attached, under the legacy file-name pattern", len(m["attachments"]) == 1 and m["attachments"][0][0].startswith("Haz_Id_Register_27_10_2026_170005") and m["attachments"][0][0].endswith(".xlsx") and "spreadsheetml" in m["attachments"][0][2])
         att = load_workbook(io.BytesIO(m["attachments"][0][1])).active
         ok("the attachment is the report", att["A1"].value == "Haz ID Card Register Report" and att.max_row > 10)
-        ok("the mail text: 'Seros-IT Auto Report' on top (not S.I.S. Auto Alert), the legacy sentence, and the automated-mail line", "Seros-IT Auto Report" in m["html"] and "S.I.S." not in m["html"] and "Please find attached open HAZ-ID Register" in m["html"] and "automated Mail" in m["html"])
+        ok("the mail text: 'Seros-IS Auto Report' on top (not S.I.S. Auto Alert), the legacy sentence, and the automated-mail line", "Seros-IS Auto Report" in m["html"] and "S.I.S." not in m["html"] and "Please find attached open HAZ-ID Register" in m["html"] and "automated Mail" in m["html"])
         log = EmailLog.objects.filter(trigger_code="auto.haz_id_register").order_by("-pk").first()
         ok("the Email Log has the mail, its From name's address and the attachment name", log and log.success and ".xlsx" in log.attachment_names and log.from_address)
         it = items().get()

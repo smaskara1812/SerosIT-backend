@@ -10,7 +10,7 @@ Who gets a rig's mail (the legacy Prc_Rig_To_Email_Mapping_Email_Config): the pe
 strongest type wins (To, then Cc, then Bcc). The Bcc is the alert's own Bcc rows (the legacy job had one address written into it; now it is the data). A rig
 with no To address at all is reported as a failure (the legacy procedure refused to send it), after the other rigs' mails have gone.
 
-The mail: subject = the alert's Mail Subject plus " - <rig>" (added 5 Nov 2026); body = "Seros-IT Auto Alert" (the legacy said "S.I.S."), "Drilling Information has not been updated for Rig : <rig>"
+The mail: subject = the alert's Mail Subject plus " - <rig>" (added 5 Nov 2026); body = "Seros-IS Auto Alert" (the legacy said "S.I.S."), "Drilling Information has not been updated for Rig : <rig>"
 and, added, the date that is missing. Nothing is sent when no rig is missing. A failure is retried at the next hourly runs (a rig already mailed that day is
 not mailed again) and, after the last try, reported by e-mail to SCHEDULER_ERROR_MAIL_TO (core/error_mail.py), which may hold several addresses separated by commas."""
 
@@ -88,7 +88,7 @@ def recipients_for_company(alert_id, company_id, as_of):
 def _page(rig, day):
     return (
         "<div style=\"font-family:Verdana,Tahoma,Arial,sans-serif;font-size:13px\">"
-        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IT Auto Alert</p><br/>"
+        "<p style=\"color:#e00707;margin:0 0 4px\">Seros-IS Auto Alert</p><br/>"
         f"<p style=\"color:#0715cd;margin:0 0 14px\">Drilling Information has not been updated for Rig : {_html.escape(rig)}</p>"
         f"<p style=\"margin:0 0 14px\">No daily drilling report is entered for {day:%d %b %Y}.</p>"
         "<p style=\"margin:28px 0 0\">* This is an automated mail. Please do not reply.</p></div>"
@@ -96,7 +96,7 @@ def _page(rig, day):
 
 
 def _text(rig, day):
-    return f"Seros-IT Auto Alert\n\nDrilling Information has not been updated for Rig : {rig}\nNo daily drilling report is entered for {day:%d %b %Y}.\n\n* This is an automated mail. Please do not reply."
+    return f"Seros-IS Auto Alert\n\nDrilling Information has not been updated for Rig : {rig}\nNo daily drilling report is entered for {day:%d %b %Y}.\n\n* This is an automated mail. Please do not reply."
 
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
